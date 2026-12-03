@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pavapetti · Puppet theatre</title>
+<style>
+  :root{--lime:#f1e7d8;--terracotta:#b5532b;--ink:#2a1a12;--muted:#7a6250;--glass:rgba(24,14,8,.62);--line:rgba(255,236,210,.18)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#120a05;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+  #stage{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  #cam{position:fixed;opacity:0;width:2px;height:2px;pointer-events:none;transform:scaleX(-1)}
+  #cam.preview{opacity:1;width:168px;height:126px;top:120px;right:18px;object-fit:cover;border-radius:12px;border:2px solid rgba(255,236,210,.55);box-shadow:0 6px 20px rgba(0,0,0,.45)}
+  #previewLabel{position:fixed;top:126px;right:26px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.55);padding:3px 7px;border-radius:6px;display:none;z-index:3}
+  .top{position:fixed;top:0;left:0;right:0;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;z-index:5;pointer-events:none;gap:10px}
+  .top>*{pointer-events:auto}
+  .btn{border:1px solid var(--line);background:var(--glass);color:#fff;border-radius:999px;padding:9px 16px;font:500 14px/1 inherit;font-family:inherit;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .btn:hover{background:rgba(24,14,8,.8)}
+  .brand{font-family:Georgia,"Times New Roman",serif;font-size:18px;letter-spacing:.04em;background:var(--glass);padding:8px 16px;border-radius:999px;border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap}
+  .brand b{color:#f0b07a;font-weight:600}
+  .controls{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;z-index:5;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px)}
+  .seg{display:flex;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:4px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .seg button{border:0;background:transparent;color:#f3e6d6;padding:9px 16px;border-radius:999px;cursor:pointer;font:500 14px/1 inherit;font-family:inherit;white-space:nowrap}
+  .seg button.on{background:var(--terracotta);color:#fff}
+  .shoot{width:54px;height:54px;border-radius:50%;border:3px solid #fff;background:rgba(255,255,255,.18);cursor:pointer;display:grid;place-items:center}
+  .shoot::after{content:"";width:38px;height:38px;border-radius:50%;background:#fff}
+  .fire{border:0;background:#e0a23c;color:#2a1405;border-radius:999px;padding:12px 18px;font:700 14px/1 inherit;font-family:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+  .fire:active{transform:scale(.95)}
+  .hint{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:4;background:var(--glass);border:1px solid var(--line);padding:9px 16px;border-radius:12px;font-size:14px;line-height:1.35;text-align:center;max-width:min(580px,calc(100vw - 32px));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .3s}
+  .hint.lost{border-color:rgba(240,176,122,.7)}
+  .hidden{display:none !important}
+  .flash{position:fixed;inset:0;background:#fff;z-index:20;pointer-events:none;opacity:0;transition:opacity .35s}
+  .toast{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:6;background:var(--glass);border:1px solid var(--line);padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
+
+  /* ---------- fun start screen ---------- */
+  .intro{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px 16px;
+    background:radial-gradient(ellipse at 50% 40%,#3a1d0c 0%,#1d0e06 58%,#0b0503 100%);overflow:auto}
+  .theatre{position:relative;width:min(900px,100%);max-width:calc((100vh - 230px) * 1.85);aspect-ratio:16/8.6;border-radius:4px;overflow:hidden;flex:none;
+    box-shadow:0 0 0 8px #2b1409,0 0 0 9px #5a2f15,0 30px 80px rgba(0,0,0,.6),0 0 120px rgba(255,170,80,.22)}
+  .theatre canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .theatre .t{position:absolute;left:0;right:0;top:7%;text-align:center;color:#2a1206;pointer-events:none;padding:0 6%}
+  .theatre h1{font-family:Georgia,"Times New Roman",serif;font-weight:600;font-size:clamp(26px,4.6vw,46px);line-height:1.05;letter-spacing:.01em}
+  .theatre p{margin-top:8px;font-size:clamp(13px,1.6vw,16px);line-height:1.4;color:#4a2410;max-width:560px;margin-inline:auto}
+  .ibtns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .lampbtn{position:relative;border:0;border-radius:999px;padding:16px 30px 16px 54px;background:#c0562a;color:#fff;font:700 17px/1 inherit;font-family:inherit;cursor:pointer;box-shadow:0 8px 26px rgba(192,86,42,.5);transition:transform .15s}
+  .lampbtn:hover{transform:translateY(-2px);background:#d4652f}
+  .lampbtn::before{content:"";position:absolute;left:24px;top:50%;width:14px;height:22px;transform:translateY(-60%);border-radius:50% 50% 45% 45%/70% 70% 30% 30%;
+    background:linear-gradient(#fff7d6,#ffbf55 55%,#e7681f);animation:flame .45s infinite alternate;box-shadow:0 0 14px #ffb648}
+  @keyframes flame{to{transform:translateY(-60%) scale(.86,1.12) rotate(-3deg)}}
+  .ghostbtn{border:1.5px solid rgba(243,223,196,.55);background:transparent;color:#f3dfc4;border-radius:999px;padding:15px 24px;font:600 16px/1 inherit;font-family:inherit;cursor:pointer}
+  .ghostbtn:hover{background:rgba(243,223,196,.1)}
+  .ifoot{color:#cfae86;font-size:13px;text-align:center;line-height:1.6}
+  .linkbtn{background:none;border:0;color:#f0b07a;text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .chips span{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(243,223,196,.25);color:#e9cfa9;border-radius:999px;padding:6px 12px;font-size:13px}
+
+  /* ---------- picker + error card ---------- */
+  .overlay{position:fixed;inset:0;z-index:12;display:grid;place-items:center;padding:16px;background:rgba(12,6,3,.75)}
+  .card{max-width:460px;width:100%;background:var(--lime);color:var(--ink);border-radius:20px;padding:26px 24px;box-shadow:0 24px 60px rgba(0,0,0,.4);text-align:center}
+  .card h1{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:26px;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:15px;line-height:1.5;margin-bottom:12px}
+  .primary{width:100%;border:0;background:var(--terracotta);color:#fff;border-radius:999px;padding:14px;font:600 16px/1 inherit;font-family:inherit;cursor:pointer}
+  .link{background:none;border:0;color:var(--terracotta);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;margin-top:10px}
+  .sheet{max-width:760px;text-align:left;max-height:calc(100vh - 32px);overflow:auto}
+  .sheet h1,.sheet>p{text-align:center}
+  .sheet h2{font-size:15px;font-weight:700;color:var(--ink);margin:16px 0 8px;font-family:inherit}
+  .sheet h3{font-size:12.5px;font-weight:600;color:var(--muted);margin:10px 0 6px;font-family:inherit}
+  .picks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .pick{border:1.5px solid #d8c6ae;background:#fff;border-radius:14px;padding:6px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;color:var(--ink)}
+  .pick canvas{width:100%;max-width:120px;height:auto;aspect-ratio:120/150}
+  .pick span{font-size:12px;color:var(--muted);text-align:center;line-height:1.25}
+  .pick span b{display:block;color:var(--ink);font-size:13.5px}
+  .pick.on{border-color:var(--terracotta);box-shadow:0 0 0 3px rgba(181,83,43,.18);background:#fff8f2}
+  .weps{display:flex;gap:8px;flex-wrap:wrap}
+  .wep{border:1.5px solid #d8c6ae;background:#fff;border-radius:999px;padding:8px 14px;font:600 13.5px/1 inherit;font-family:inherit;color:var(--ink);cursor:pointer}
+  .wep.on{border-color:var(--terracotta);background:#fff3ea;color:#8a3a18}
+  .wep:disabled{opacity:.4;cursor:not-allowed}
+  .sheet .primary{margin-top:18px}
+  @media (max-width:640px){.picks{grid-template-columns:repeat(3,minmax(0,1fr))}.brand{font-size:15px;padding:7px 12px}.seg button{padding:8px 11px;font-size:13px}#cam.preview{width:112px;height:84px}.hint{font-size:13px}
+    .theatre{aspect-ratio:4/4.4}}
+  @media (prefers-reduced-motion:reduce){.lampbtn::before{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+<div id="previewLabel">You</div>
+
+<div class="top">
+  <button class="btn" id="closeBtn">← Back to store</button>
+  <div class="brand"><b>Pavapetti</b> Puppet theatre</div>
+  <button class="btn" id="charBtn">Puppets &amp; weapons</button>
+</div>
+<div class="hint" id="hint">Loading…</div>
+<div class="controls" id="controls">
+  <div class="seg" id="viewSeg"><button data-view="shadow">Shadow screen</button><button data-view="colour">Colour</button></div>
+  <button class="shoot" id="shootBtn" title="Take a photo" aria-label="Take a photo"></button>
+  <button class="fire hidden" id="fireBtn">Fire arrow</button>
+</div>
+
+<div class="intro" id="startOverlay">
+  <div class="theatre" id="theatre">
+    <canvas id="introCv"></canvas>
+    <div class="t">
+      <h1>Step behind the screen</h1>
+      <p>Your camera makes you the puppeteer. Move your arms and head and the puppet moves with you. Bring a friend for a duel.</p>
+    </div>
+  </div>
+  <div class="ibtns">
+    <button class="lampbtn" id="startBtn">Light the lamps · Turn on camera</button>
+    <button class="ghostbtn" id="startChars">Choose puppets &amp; weapons</button>
+  </div>
+  <div class="chips"><span>5 puppets</span><span>Bow &amp; arrow, sword, gada</span><span>2 players</span></div>
+  <p class="ifoot">The camera stays on this device. Nothing is recorded or uploaded. · <button class="linkbtn" id="demoBtn">No camera? Watch a preview</button></p>
+</div>
+
+<div class="overlay hidden" id="errorOverlay">
+  <div class="card">
+    <h1>Camera not available</h1>
+    <p id="errorText">We couldn't open your camera.</p>
+    <button class="primary" id="retryBtn">Try again</button>
+    <button class="primary hidden" id="newTabBtn" style="margin-top:10px">Open in a new tab</button>
+    <button class="link" id="demoBtn2">Watch a preview without the camera</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="picker">
+  <div class="card sheet">
+    <h1>Choose your puppets</h1>
+    <p>Player 1 stands on the left of the camera, player 2 on the right. Straighten your arm to fire an arrow.</p>
+    <h2>Player 1</h2><div class="picks" id="pick-p1"></div><h3>Weapon</h3><div class="weps" id="wep-p1"></div>
+    <h2>Player 2</h2><div class="picks" id="pick-p2"></div><h3>Weapon</h3><div class="weps" id="wep-p2"></div>
+    <button class="primary" id="pickDone">Done</button>
+  </div>
+</div>
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+/* =========================================================
+   Pavapetti puppet theatre (AR)
+   Characters: Rama, Sita, Hanuman, Ravana, Golden deer. Two players.
+   Arms and head follow you; weapons: bow & arrow, sword, gada.
+   Shadow screen = black leather with punched holes that let lamp light through.
+   URL: ?view=shadow|colour &p1=rama &p2=ravana &demo &embed=1
+   ========================================================= */
+const MP_VER = '0.10.14';
+const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
+const POSE_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const qsView = (params.get('view') || '').toLowerCase();
+const state = { view: qsView === 'colour' || qsView === 'color' ? 'colour' : 'shadow', demo: false, running: false };
+
+const stage = $('#stage'), g = stage.getContext('2d');
+const layer = document.createElement('canvas'), lg = layer.getContext('2d');
+const sil = document.createElement('canvas'), sg = sil.getContext('2d');
+const video = $('#cam');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  for (const c of [stage, layer, sil]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+}
+addEventListener('resize', resize); resize();
+const canFilter = 'filter' in g && (() => { try { g.filter = 'blur(1px)'; const ok = g.filter === 'blur(1px)'; g.filter = 'none'; return ok; } catch { return false; } })();
+
+/* =========================================================
+   Drawing helpers. Every sprite is built twice:
+   SH=false → painted colour version, SH=true → shadow version where
+   every dot, checker and flower is punched out as a hole.
+   ========================================================= */
+const R = 2.6;
+const INK = '#1a0e08', CREAM = '#f5e7c9', VERM = '#cf4a22', OCHRE = '#d98a2b', GOLD = '#dcb55e', RED = '#b8321d';
+let SH = false;
+function makeSprite(x0, y0, x1, y1, draw){
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((x1 - x0) * R); cv.height = Math.ceil((y1 - y0) * R);
+  const c = cv.getContext('2d'); c.scale(R, R); c.translate(-x0, -y0); c.lineJoin = 'round'; c.lineCap = 'round';
+  draw(c); return { cv, ox: -x0 * R, oy: -y0 * R };
+}
+function leather(c, fill, lw = 2.2){ c.save(); c.fillStyle = fill; c.fill(); c.restore(); c.lineWidth = lw; c.strokeStyle = INK; c.stroke(); }
+function holes(c, pts, r = 1.7){
+  if (!SH) return;
+  c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath();
+  for (const [x, y] of pts){ c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); } c.fill(); c.restore();
+}
+function cut(c, path){ if (!SH) return; c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); path(c); c.fill(); c.restore(); }
+function dots(c, pts, r = 1.9, col = CREAM){
+  if (SH){ holes(c, pts, r * 1.12); return; }
+  c.save(); c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = .7;
+  for (const [x, y] of pts){ c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke(); } c.restore();
+}
+function band(c, draw, w, pts, r, col){
+  c.beginPath(); draw(c); c.lineWidth = w + 1.6; c.strokeStyle = INK; c.stroke();
+  if (col){ c.beginPath(); draw(c); c.lineWidth = Math.max(1, w - .6); c.strokeStyle = col; c.stroke(); }
+  if (pts) dots(c, pts, r || Math.min(2.2, w * .36));
+}
+function cross(c, x, y, r){ c.moveTo(x, y - r); c.lineTo(x + r * .3, y - r * .3); c.lineTo(x + r, y); c.lineTo(x + r * .3, y + r * .3); c.lineTo(x, y + r); c.lineTo(x - r * .3, y + r * .3); c.lineTo(x - r, y); c.lineTo(x - r * .3, y - r * .3); c.closePath(); }
+function checker(c, clip, x0, y0, x1, y1, sz){
+  if (SH){ // punched crosses, like the checker panels on real puppets
+    c.save(); c.beginPath(); clip(c); c.clip(); c.globalCompositeOperation = 'destination-out'; c.beginPath();
+    for (let y = y0 + sz, r = 0; y < y1; y += sz * 1.6, r++) for (let x = x0 + sz * (r % 2 ? 1.8 : 1); x < x1; x += sz * 1.6) cross(c, x, y, sz * .55);
+    c.fill(); c.restore(); return;
+  }
+  c.save(); c.beginPath(); clip(c); c.clip(); c.fillStyle = CREAM; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.fillStyle = INK;
+  for (let y = y0, r = 0; y < y1; y += sz, r++) for (let x = x0 + (r % 2) * sz; x < x1; x += sz * 2) c.fillRect(x, y, sz, sz);
+  c.restore(); c.beginPath(); clip(c); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke();
+}
+function rosette(c, x, y, r){
+  const pts = Array.from({length: 6}, (_, i) => [x + Math.cos(i * Math.PI / 3) * r * .55, y + Math.sin(i * Math.PI / 3) * r * .55]);
+  if (SH){ holes(c, pts, r * .3); holes(c, [[x, y]], r * .22); return; }
+  c.save(); c.fillStyle = CREAM; c.strokeStyle = INK; c.lineWidth = .8;
+  for (const [px, py] of pts){ c.beginPath(); c.arc(px, py, r * .42, 0, Math.PI * 2); c.fill(); c.stroke(); }
+  c.beginPath(); c.arc(x, y, r * .34, 0, Math.PI * 2); c.fillStyle = VERM; c.fill(); c.stroke(); c.restore();
+}
+function spiral(c, x, y, r, col){ // concentric disc ornament (Rama's side flaps)
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); leather(c, col || GOLD, 1.4);
+  for (const k of [.72, .45]){ c.beginPath(); c.arc(x, y, r * k, 0, Math.PI * 2); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke(); }
+  dots(c, ring(x, y, r * .86, 14), r * .09); dots(c, ring(x, y, r * .58, 9), r * .08); dots(c, [[x, y]], r * .14);
+}
+function pattern(c, clip, kind, x0, y0, x1, y1, step = 10){
+  c.save(); c.beginPath(); clip(c); c.clip();
+  for (let y = y0 + step / 2, r = 0; y < y1; y += step, r++) for (let x = x0 + (r % 2 ? step / 2 : 0); x < x1; x += step){
+    if (kind === 'grid') dots(c, [[x, y]], 1.5);
+    else if (kind === 'cross'){ if (SH){ c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); cross(c, x, y, 3.2); c.fill(); c.restore(); } else { c.beginPath(); cross(c, x, y, 3.2); c.fillStyle = CREAM; c.fill(); } }
+  }
+  c.restore();
+}
+const line = (x0, y0, x1, y1, n) => Array.from({length:n}, (_, i) => { const t = (i + .5) / n; return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]; });
+const ring = (cx, cy, r, n) => Array.from({length:n}, (_, i) => { const a = Math.PI * 2 * (i + .5) / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+const quadPts = (x0, y0, cx, cy, x1, y1, n) => Array.from({length:n}, (_, i) => { const t = (i + .5) / n, u = 1 - t; return [u*u*x0 + 2*u*t*cx + t*t*x1, u*u*y0 + 2*u*t*cy + t*t*y1]; });
+
+/* ---------- shared face bits ---------- */
+function almondEye(c, x, y, w = 8){
+  const p = k => { k.moveTo(x - w, y); k.quadraticCurveTo(x, y - w * .75, x + w, y); k.quadraticCurveTo(x, y + w * .5, x - w, y); k.closePath(); };
+  if (SH){ cut(c, p); c.beginPath(); c.arc(x + 2, y, w * .28, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); return; }
+  c.beginPath(); p(c); c.fillStyle = CREAM; c.fill(); c.lineWidth = 1.3; c.strokeStyle = INK; c.stroke();
+  c.beginPath(); c.arc(x + 2, y, w * .3, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+}
+function earDisc(c, o, r = 8){
+  c.beginPath(); c.arc(-6, -46, r, 0, Math.PI * 2); leather(c, o.orn || CREAM, 1.2);
+  dots(c, ring(-6, -46, r * .68, 9), 1.1); holes(c, [[-6, -46]], 1.8);
+}
+function kireedam(c, o, top, tiers){
+  c.beginPath(); c.arc(-21, -78, 11, 0, Math.PI * 2); leather(c, o.crownSide || INK, 1.4); dots(c, ring(-21, -78, 7, 9), 1.2);
+  band(c, k => { k.moveTo(-23, -76); k.lineTo(23, -76); }, 11, line(-20, -76, 20, -76, 9), 1.8, o.orn);
+  let yb = -82, hb = 22;
+  for (let i = 0; i < tiers.length; i++){
+    const yt = -82 + (top + 82) * (i + 1) / tiers.length, ht = 22 - 17 * (i + 1) / tiers.length;
+    c.beginPath(); c.moveTo(-hb, yb); c.lineTo(hb, yb); c.lineTo(ht, yt); c.lineTo(-ht, yt); c.closePath(); leather(c, tiers[i]);
+    const ym = (yb + yt) / 2, hm = (hb + ht) / 2 - 4;
+    dots(c, line(-hm, ym, hm, ym, Math.max(2, Math.round(hm / 3.6))), 1.4);
+    yb = yt; hb = ht;
+  }
+}
+const MALE_FACE = k => {
+  k.moveTo(-18, -72); k.bezierCurveTo(-24, -48, -16, -32, -2, -29); k.lineTo(12, -29);
+  k.quadraticCurveTo(21, -30, 20, -37); k.lineTo(17, -40); k.quadraticCurveTo(22, -42, 21, -45); k.lineTo(17, -47);
+  k.lineTo(28, -54); k.quadraticCurveTo(26, -59, 21, -60); k.lineTo(19, -72); k.closePath();
+};
+
+/* ---------- bodies ---------- */
+function legs(c, o){
+  for (const dx of [-19, 15]){
+    c.beginPath();
+    c.moveTo(dx - 13, 160); c.lineTo(dx - 11, 214); c.lineTo(dx - 8, 258); c.lineTo(dx - 11, 273);
+    c.quadraticCurveTo(dx + 12, 281, dx + 30, 273); c.lineTo(dx + 9, 258); c.lineTo(dx + 11, 214); c.lineTo(dx + 13, 160);
+    c.closePath(); leather(c, o.skin, 1.8);
+    band(c, k => { k.moveTo(dx - 11, 244); k.lineTo(dx + 11, 244); }, 6, line(dx - 9, 244, dx + 9, 244, 5), 1.5, o.orn);
+    band(c, k => { k.moveTo(dx - 10, 254); k.lineTo(dx + 10, 254); }, 5, null, 0, o.orn);
+  }
+}
+function torso(c, o, sw = 52, ww = 32){
+  c.beginPath(); c.rect(-8, -34, 16, 26); leather(c, o.skin, 1.8);
+  c.beginPath();
+  c.moveTo(-sw, 2); c.quadraticCurveTo(-30, -16, -12, -15); c.lineTo(12, -15); c.quadraticCurveTo(30, -16, sw, 2);
+  c.quadraticCurveTo(sw - 6, 18, sw - 12, 32); c.quadraticCurveTo(ww, 60, ww, 92); c.lineTo(-ww, 92);
+  c.quadraticCurveTo(-ww, 60, -(sw - 12), 32); c.quadraticCurveTo(-(sw - 6), 18, -sw, 2); c.closePath();
+  leather(c, o.skin);
+}
+function dhoti(c, o){
+  const shape = k => { k.moveTo(-34, 90); k.lineTo(34, 90); k.lineTo(62, 186);
+    for (let i = 0; i < 8; i++){ const xa = 62 - 15.5 * i, xb = 62 - 15.5 * (i + 1); k.quadraticCurveTo((xa + xb) / 2, 198, xb, 186); } k.closePath(); };
+  c.beginPath(); shape(c); leather(c, o.cloth);
+  if (o.pattern) pattern(c, shape, o.pattern, -64, 92, 64, 176, 10);
+  band(c, k => { k.moveTo(-58, 176); k.lineTo(58, 176); }, 6, line(-56, 176, 56, 176, 15), 1.7, o.orn);
+  band(c, k => { k.moveTo(-36, 104); k.quadraticCurveTo(0, 116, 36, 104); }, 5, quadPts(-34, 105, 0, 116, 34, 105, 10), 1.4, o.orn);
+}
+function sideFlaps(c, o){
+  for (const s of [-1, 1]){
+    c.beginPath(); c.moveTo(s * 26, 96); c.quadraticCurveTo(s * 70, 112, s * 70, 150); c.quadraticCurveTo(s * 72, 196, s * 50, 206);
+    c.quadraticCurveTo(s * 34, 200, s * 36, 172); c.quadraticCurveTo(s * 36, 130, s * 22, 104); c.closePath(); leather(c, o.flap);
+    c.beginPath(); c.moveTo(s * 28, 100); c.quadraticCurveTo(s * 62, 114, s * 62, 150); c.lineWidth = 3; c.strokeStyle = o.orn; c.stroke();
+    dots(c, quadPts(s * 30, 104, s * 58, 120, s * 60, 148, 6), 1.3);
+    spiral(c, s * 52, 178, 14, o.orn);
+  }
+}
+function necklaces(c, o, n){
+  const sets = [[-28, 2, 0, 34, 28, 2], [-33, 8, 0, 50, 33, 8], [-37, 14, 0, 64, 37, 14], [-40, 20, 0, 78, 40, 20]];
+  for (let i = n - 1; i >= 0; i--){ const [a, b, cx, cy, d, e] = sets[i]; band(c, k => { k.moveTo(a, b); k.quadraticCurveTo(cx, cy, d, e); }, 6, quadPts(a, b, cx, cy - 2, d, e, 12), 1.6, i % 2 ? o.orn2 || RED : o.orn); }
+}
+function bodyRama(c, o){
+  legs(c, o); dhoti(c, o); sideFlaps(c, o); torso(c, o);
+  necklaces(c, o, 4);
+  band(c, k => { k.moveTo(-34, 89); k.lineTo(34, 89); }, 9, line(-32, 89, 32, 89, 11), 1.9, o.orn);
+  for (const x of [-48, 48]){ c.beginPath(); c.arc(x, 6, 3.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); }
+}
+function tail(c, o){
+  const pathT = k => { k.moveTo(-26, 124); k.quadraticCurveTo(-92, 150, -112, 96); k.quadraticCurveTo(-130, 40, -104, 8); k.quadraticCurveTo(-88, -12, -76, 4); k.quadraticCurveTo(-68, 18, -84, 22); };
+  c.beginPath(); pathT(c); c.lineWidth = 14; c.strokeStyle = INK; c.stroke(); c.lineWidth = 10.5; c.strokeStyle = o.skin; c.stroke();
+  dots(c, [...quadPts(-30, 126, -90, 148, -110, 98, 7), ...quadPts(-112, 92, -128, 40, -104, 10, 6)], 1.4);
+  c.beginPath(); c.arc(-84, 22, 6, 0, Math.PI * 2); leather(c, o.orn, 1.2);
+}
+function bodyHanuman(c, o){
+  tail(c, o); legs(c, o); dhoti(c, o); torso(c, o, 54, 33);
+  c.beginPath(); c.moveTo(-26, 40); c.quadraticCurveTo(-14, 52, 0, 44); c.quadraticCurveTo(14, 52, 26, 40); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke(); // chest
+  necklaces(c, o, 3);
+  band(c, k => { k.moveTo(-34, 8); k.lineTo(28, 86); }, 4, line(-32, 11, 26, 83, 12), 1.4, o.orn);
+  band(c, k => { k.moveTo(-35, 89); k.lineTo(35, 89); }, 9, line(-33, 89, 33, 89, 11), 1.9, o.orn);
+  for (const x of [-48, 48]){ c.beginPath(); c.arc(x, 6, 3.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); }
+}
+function fanArms(c, o){
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++){
+    const a = -.95 + i * .5;
+    c.save(); c.translate(s * 36, 16); c.rotate(s > 0 ? a : Math.PI - a);
+    c.beginPath(); c.moveTo(0, -10); c.lineTo(84, -6); c.arc(86, 0, 7, -Math.PI / 2, Math.PI / 2); c.lineTo(0, 10); c.closePath(); leather(c, o.armDark, 1.6);
+    band(c, k => { k.moveTo(60, -7); k.lineTo(60, 7); }, 6, line(60, -5, 60, 5, 3), 1.2, o.orn);
+    c.beginPath(); c.ellipse(96, 0, 9, 7, 0, 0, Math.PI * 2); leather(c, o.armDark, 1.4);
+    c.restore();
+  }
+}
+function torsoPath(k, sw, ww){
+  k.moveTo(-sw, 2); k.quadraticCurveTo(-30, -16, -12, -15); k.lineTo(12, -15); k.quadraticCurveTo(30, -16, sw, 2);
+  k.quadraticCurveTo(sw - 6, 18, sw - 12, 32); k.quadraticCurveTo(ww, 60, ww, 92); k.lineTo(-ww, 92);
+  k.quadraticCurveTo(-ww, 60, -(sw - 12), 32); k.quadraticCurveTo(-(sw - 6), 18, -sw, 2); k.closePath();
+}
+function bodyRavana(c, o){
+  fanArms(c, o); legs(c, o);
+  // long layered dhoti: green under-layer with crosses, red over-layer with a gold border
+  const under = k => { k.moveTo(-36, 90); k.lineTo(36, 90); k.lineTo(58, 222); k.quadraticCurveTo(0, 232, -58, 222); k.closePath(); };
+  c.beginPath(); under(c); leather(c, o.cloth); pattern(c, under, 'cross', -60, 92, 60, 226, 11);
+  band(c, k => { k.moveTo(-56, 218); k.quadraticCurveTo(0, 228, 56, 218); }, 6, quadPts(-54, 218, 0, 227, 54, 218, 14), 1.6, o.orn);
+  const over = k => { k.moveTo(-36, 92); k.lineTo(36, 92); k.quadraticCurveTo(52, 130, 46, 168); k.quadraticCurveTo(0, 150, -46, 168); k.quadraticCurveTo(-52, 130, -36, 92); k.closePath(); };
+  c.beginPath(); over(c); leather(c, RED); pattern(c, over, 'grid', -50, 94, 50, 166, 9);
+  band(c, k => { k.moveTo(-46, 166); k.quadraticCurveTo(0, 148, 46, 166); }, 6, quadPts(-44, 165, 0, 149, 44, 165, 12), 1.5, o.orn);
+  sideFlaps(c, { ...o, flap: '#8a2a16' });
+  // front sash panel
+  c.beginPath(); c.moveTo(-9, 96); c.lineTo(9, 96); c.lineTo(12, 210); c.lineTo(0, 222); c.lineTo(-12, 210); c.closePath(); leather(c, o.orn, 1.6);
+  dots(c, line(0, 104, 0, 206, 9), 1.6);
+  torso(c, o, 56, 34);
+  // armour: rows of gold scales over the chest
+  c.save(); c.beginPath(); torsoPath(c, 56, 34); c.clip();
+  for (let y = 22, r = 0; y < 90; y += 9, r++) for (let x = -40 + (r % 2) * 6; x < 42; x += 12){
+    c.beginPath(); c.arc(x, y, 6, 0, Math.PI); if (!SH){ c.fillStyle = r % 2 ? GOLD : '#c48a3a'; c.fill(); } c.lineWidth = 1.1; c.strokeStyle = INK; c.stroke();
+    dots(c, [[x, y + 3]], 1.2);
+  }
+  c.restore();
+  necklaces(c, o, 3);
+  // big chest medallion
+  c.beginPath(); c.arc(0, 50, 11, 0, Math.PI * 2); leather(c, RED, 1.6); dots(c, [...ring(0, 50, 7.5, 10), [0, 50]], 1.3);
+  // belt with a lion-face buckle
+  band(c, k => { k.moveTo(-36, 89); k.lineTo(36, 89); }, 11, line(-34, 89, 34, 89, 12), 2, o.orn);
+  c.beginPath(); c.arc(0, 90, 10, 0, Math.PI * 2); leather(c, GOLD, 1.6);
+  dots(c, ring(0, 90, 7.5, 10), 1.1); c.beginPath(); c.arc(-3, 88, 1.5, 0, Math.PI * 2); c.arc(3, 88, 1.5, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  for (const x of [-48, 48]){ c.beginPath(); c.arc(x, 6, 3.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); }
+}
+function bodySita(c, o){
+  const SARI = o.cloth, BORDER = RED, STRIPE = '#3d7a4a';
+  // pallu end hanging down her back
+  const pallu = k => { k.moveTo(-40, -4); k.lineTo(-18, 2); k.quadraticCurveTo(-30, 80, -40, 160); k.lineTo(-70, 156); k.quadraticCurveTo(-64, 70, -40, -4); k.closePath(); };
+  c.beginPath(); pallu(c); leather(c, SARI); pattern(c, pallu, 'grid', -72, -4, -16, 160, 9);
+  for (const [y, col] of [[128, BORDER], [140, STRIPE], [150, BORDER]]) band(c, k => { k.moveTo(-68, y); k.lineTo(-38, y + 2); }, 5, y === 140 ? null : line(-66, y, -40, y + 2, 5), 1.3, col);
+  // feet with big anklets
+  for (const dx of [-14, 12]){
+    c.beginPath(); c.moveTo(dx - 7, 252); c.lineTo(dx - 9, 270); c.quadraticCurveTo(dx + 10, 279, dx + 26, 270); c.lineTo(dx + 8, 252); c.closePath(); leather(c, o.skin, 1.6);
+    band(c, k => { k.moveTo(dx - 9, 254); k.lineTo(dx + 9, 254); }, 7, line(dx - 7, 254, dx + 7, 254, 4), 1.5, RED);
+    dots(c, [[dx + 22, 272], [dx + 17, 274]], 1.1);
+  }
+  // pleated sari skirt with a wide border at the hem
+  const skirt = k => { k.moveTo(-30, 88); k.lineTo(30, 88); k.quadraticCurveTo(50, 160, 62, 252); k.lineTo(-58, 252); k.quadraticCurveTo(-46, 160, -30, 88); k.closePath(); };
+  c.beginPath(); skirt(c); leather(c, SARI); pattern(c, skirt, 'grid', -62, 90, 64, 236, 9);
+  // front pleats fanning out
+  c.beginPath(); c.moveTo(2, 100); c.lineTo(-18, 236); c.lineTo(34, 236); c.closePath(); leather(c, '#e8883a', 1.4);
+  c.beginPath(); for (const x of [-10, -2, 6, 14, 22]){ c.moveTo(2 + (x - 2) * .1, 104); c.lineTo(x, 236); } c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke();
+  for (const [y, col, w] of [[226, STRIPE, 4], [236, BORDER, 8], [247, BORDER, 6]]) band(c, k => { k.moveTo(-58, y); k.lineTo(62, y); }, w, w > 5 ? line(-56, y, 60, y, 16) : null, 1.5, col);
+  torso(c, o, 46, 26);
+  // blouse
+  c.beginPath(); c.moveTo(-40, 6); c.quadraticCurveTo(0, -2, 40, 6); c.lineTo(34, 44); c.quadraticCurveTo(0, 52, -34, 44); c.closePath(); leather(c, o.sleeve, 1.6);
+  dots(c, quadPts(-32, 42, 0, 50, 32, 42, 9), 1.3);
+  // pallu across the chest, from the front of the waist up over the back shoulder
+  const drape = k => { k.moveTo(-46, -2); k.lineTo(-26, -10); k.quadraticCurveTo(10, 40, 30, 92); k.lineTo(8, 98); k.quadraticCurveTo(-14, 40, -46, -2); k.closePath(); };
+  c.beginPath(); drape(c); leather(c, SARI); pattern(c, drape, 'grid', -48, -12, 32, 100, 8);
+  band(c, k => { k.moveTo(-26, -10); k.quadraticCurveTo(10, 40, 30, 92); }, 6, quadPts(-24, -8, 10, 40, 28, 90, 11), 1.4, BORDER);
+  band(c, k => { k.moveTo(-40, 2); k.quadraticCurveTo(-8, 44, 12, 96); }, 3, null, 0, STRIPE);
+  // waist tuck
+  band(c, k => { k.moveTo(-28, 92); k.lineTo(28, 92); }, 8, line(-26, 92, 26, 92, 10), 1.6, BORDER);
+  // necklaces
+  band(c, k => { k.moveTo(-20, -8); k.quadraticCurveTo(0, 10, 20, -8); }, 5, quadPts(-19, -7, 0, 9, 19, -7, 9), 1.6, GOLD);
+  band(c, k => { k.moveTo(-26, -4); k.quadraticCurveTo(0, 30, 26, -4); }, 4, quadPts(-25, -3, 0, 28, 25, -3, 11), 1.4, RED);
+  for (const x of [-48, 48]){ c.beginPath(); c.arc(x, 6, 3.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); }
+}
+/* ---------- heads (body coordinates, pivot at the neck 0,-30) ---------- */
+function headRama(c, o){
+  // flowing hair and a crescent crown flap at the back
+  c.beginPath(); c.moveTo(-14, -72); c.quadraticCurveTo(-40, -56, -36, -24); c.quadraticCurveTo(-28, -16, -16, -28); c.closePath(); leather(c, INK, 1.2);
+  dots(c, quadPts(-22, -62, -36, -46, -30, -26, 4), 1.2);
+  c.beginPath(); c.moveTo(-16, -84); c.quadraticCurveTo(-52, -96, -50, -60); c.quadraticCurveTo(-40, -76, -20, -74); c.closePath(); leather(c, o.orn, 1.4);
+  dots(c, quadPts(-20, -82, -46, -92, -46, -64, 6), 1.3);
+  c.beginPath(); MALE_FACE(c); leather(c, o.skin);
+  almondEye(c, 9, -58);
+  c.beginPath(); c.moveTo(-1, -64); c.quadraticCurveTo(9, -70, 19, -63); c.lineWidth = 1.8; c.strokeStyle = INK; c.stroke();
+  c.beginPath(); c.moveTo(15, -40); c.quadraticCurveTo(18, -38, 20, -40); c.lineWidth = 1.4; c.stroke(); // smile
+  dots(c, [[16, -68]], 1.3, RED);
+  earDisc(c, o, 9);
+  kireedam(c, o, -150, [o.orn, RED, o.orn]);
+  // three red flame tips on top of the crown
+  for (const [x, h] of [[-6, 20], [0, 26], [6, 20]]){ c.beginPath(); c.moveTo(x - 3, -148); c.quadraticCurveTo(x - 4, -148 - h * .6, x, -148 - h); c.quadraticCurveTo(x + 4, -148 - h * .6, x + 3, -148); c.closePath(); leather(c, RED, 1.2); }
+}
+function headSita(c, o){
+  // long open hair falling down the back
+  c.beginPath(); c.moveTo(-14, -76); c.quadraticCurveTo(-40, -60, -38, -20); c.quadraticCurveTo(-40, 40, -48, 96);
+  c.quadraticCurveTo(-34, 104, -24, 96); c.quadraticCurveTo(-24, 40, -16, -10); c.quadraticCurveTo(-12, -30, -6, -40); c.closePath(); leather(c, INK, 1.3);
+  if (!SH){ c.beginPath(); for (const x of [-34, -28]){ c.moveTo(-20, -60); c.quadraticCurveTo(x - 4, 10, x - 10, 90); } c.lineWidth = .8; c.strokeStyle = 'rgba(245,231,201,.35)'; c.stroke(); }
+  holes(c, quadPts(-30, -40, -34, 20, -40, 88, 8), 1.1);
+  // hair over the head
+  c.beginPath(); c.moveTo(20, -71); c.quadraticCurveTo(10, -92, -10, -90); c.quadraticCurveTo(-30, -86, -30, -62);
+  c.quadraticCurveTo(-30, -42, -16, -34); c.lineTo(-12, -50); c.lineTo(10, -70); c.closePath(); leather(c, INK, 1.4);
+  // top knot with an ornament band
+  c.beginPath(); c.ellipse(-4, -100, 13, 11, 0, 0, Math.PI * 2); leather(c, INK, 1.4);
+  band(c, k => { k.moveTo(-17, -96); k.quadraticCurveTo(-4, -90, 9, -96); }, 5, quadPts(-15, -96, -4, -91, 7, -96, 5), 1.3, GOLD);
+  dots(c, [[-4, -109], [-10, -106], [2, -106]], 1.3);
+  // face
+  c.beginPath();
+  c.moveTo(-18, -72); c.bezierCurveTo(-23, -48, -14, -33, -2, -30); c.lineTo(11, -30);
+  c.quadraticCurveTo(19, -31, 18, -37); c.lineTo(16, -40); c.quadraticCurveTo(20, -42, 19, -45); c.lineTo(16, -47);
+  c.lineTo(25, -54); c.quadraticCurveTo(23, -59, 19, -60); c.lineTo(18, -72); c.closePath(); leather(c, o.skin);
+  almondEye(c, 9, -58);
+  c.beginPath(); c.moveTo(-1, -64); c.quadraticCurveTo(9, -69, 18, -63); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke();
+  c.beginPath(); c.moveTo(12, -39); c.quadraticCurveTo(15, -37, 18, -39); c.lineWidth = 1.2; c.strokeStyle = RED; c.stroke();
+  dots(c, [[16, -68]], 1.4, RED);
+  if (!SH){ c.beginPath(); c.arc(20, -48.5, 2.3, 0, Math.PI * 2); c.lineWidth = 1.3; c.strokeStyle = GOLD; c.stroke(); }
+  // flowers behind the ear, and a jhumka earring
+  for (const [x, y] of [[-20, -58], [-24, -50], [-18, -66]]) rosette(c, x, y, 7);
+  earDisc(c, { orn: GOLD }, 6.5);
+  c.beginPath(); c.moveTo(-11, -40); c.quadraticCurveTo(-6, -46, -1, -40); c.lineTo(-3, -32); c.lineTo(-9, -32); c.closePath(); leather(c, GOLD, 1);
+  dots(c, [[-9, -31], [-6, -30], [-3, -31]], 1);
+  // jewelled parting line
+  band(c, k => { k.moveTo(18, -72); k.quadraticCurveTo(4, -88, -12, -88); }, 4, quadPts(17, -73, 4, -87, -10, -88, 7), 1.3, GOLD);
+}
+function headHanuman(c, o){
+  // monkey face: round skull, big muzzle, strong jaw
+  const face = k => {
+    k.moveTo(-18, -74); k.bezierCurveTo(-28, -56, -24, -36, -10, -28); k.quadraticCurveTo(4, -22, 20, -26);
+    k.quadraticCurveTo(32, -30, 32, -38); k.quadraticCurveTo(36, -46, 30, -50); k.quadraticCurveTo(26, -54, 22, -54);
+    k.quadraticCurveTo(22, -62, 16, -66); k.lineTo(14, -74); k.closePath();
+  };
+  c.beginPath(); face(c); leather(c, o.skin);
+  c.beginPath(); c.moveTo(12, -52); c.quadraticCurveTo(26, -56, 31, -48); c.quadraticCurveTo(35, -40, 28, -32); c.quadraticCurveTo(16, -28, 8, -36); c.closePath(); leather(c, o.muzzle, 1.2);
+  c.beginPath(); c.moveTo(14, -38); c.quadraticCurveTo(22, -35, 30, -39); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke(); // mouth
+  c.beginPath(); c.arc(28, -48, 1.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); // nostril
+  // cheek ruff
+  c.beginPath(); for (let i = 0; i < 5; i++){ const x = -16 + i * 5, y = -40 + i * 2.6; c.moveTo(x, y); c.quadraticCurveTo(x - 4, y + 6, x + 2, y + 7); } c.lineWidth = 1.4; c.strokeStyle = INK; c.stroke();
+  // round eye under a heavy brow
+  if (SH){ holes(c, [[8, -58]], 4.2); c.beginPath(); c.arc(9, -58, 1.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); }
+  else { c.beginPath(); c.arc(8, -58, 4.4, 0, Math.PI * 2); c.fillStyle = CREAM; c.fill(); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke(); c.beginPath(); c.arc(9, -58, 2, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); }
+  c.beginPath(); c.moveTo(0, -64); c.quadraticCurveTo(10, -68, 20, -62); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+  earDisc(c, o, 8);
+  kireedam(c, o, -146, [o.orn, RED, o.orn]);
+  c.beginPath(); c.arc(0, -153, 7, 0, Math.PI * 2); leather(c, RED, 1.4); dots(c, [[0, -153]], 2.2);
+}
+function smallHead(c, x, y, k, dir, o){
+  c.save(); c.translate(x, y); c.scale(dir * k, k); c.translate(0, 50);
+  c.beginPath(); c.moveTo(-14, -72); c.quadraticCurveTo(-30, -52, -26, -28); c.lineTo(-10, -30); c.closePath(); leather(c, INK, 1.4);
+  c.beginPath(); MALE_FACE(c); leather(c, o.skin, 1.8);
+  c.beginPath(); c.moveTo(-6, -34); c.quadraticCurveTo(0, -6, 22, -16); c.quadraticCurveTo(24, -28, 18, -36); c.lineTo(8, -35); c.closePath(); leather(c, INK, 1.4);
+  dots(c, quadPts(0, -30, 6, -14, 18, -20, 4), 1.4);
+  almondEye(c, 9, -58, 6.5);
+  // dome crown, red with a gold band
+  c.beginPath(); c.moveTo(-22, -72); c.quadraticCurveTo(-22, -106, 0, -110); c.quadraticCurveTo(22, -106, 22, -72); c.closePath(); leather(c, RED, 1.8);
+  dots(c, [...line(-14, -88, 14, -88, 5), ...line(-8, -100, 8, -100, 3)], 1.7);
+  band(c, k => { k.moveTo(-23, -74); k.lineTo(23, -74); }, 8, line(-20, -74, 20, -74, 7), 1.6, o.orn);
+  c.restore();
+}
+function headRavana(c, o){
+  // the ten heads: four on each side behind the main head, all crowned and bearded
+  for (let i = 4; i >= 1; i--) for (const s of [-1, 1]) smallHead(c, s * (14 + i * 19), -86 + i * 3, .6, s, o);
+  c.beginPath(); c.moveTo(-14, -70); c.quadraticCurveTo(-34, -54, -30, -24); c.lineTo(-14, -28); c.closePath(); leather(c, INK, 1.2);
+  c.beginPath(); MALE_FACE(c); leather(c, o.skin);
+  c.beginPath(); c.moveTo(-6, -34); c.quadraticCurveTo(2, -6, 24, -16); c.quadraticCurveTo(26, -28, 18, -36); c.lineTo(8, -35); c.closePath(); leather(c, INK, 1.4);
+  dots(c, [...quadPts(0, -30, 6, -14, 20, -20, 6), ...quadPts(-2, -24, 8, -12, 16, -14, 3)], 1.3);
+  c.beginPath(); c.moveTo(6, -44); c.quadraticCurveTo(16, -40, 22, -46); c.quadraticCurveTo(30, -50, 27, -58); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+  if (!SH){ c.beginPath(); c.moveTo(17, -40); c.lineTo(20, -33); c.lineTo(21, -40); c.closePath(); c.fillStyle = CREAM; c.fill(); }
+  almondEye(c, 9, -58, 8.5);
+  c.beginPath(); c.moveTo(-1, -64); c.quadraticCurveTo(9, -71, 19, -63); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+  earDisc(c, o, 9);
+  c.beginPath(); c.moveTo(-24, -72); c.quadraticCurveTo(-26, -118, 0, -124); c.quadraticCurveTo(26, -118, 24, -72); c.closePath(); leather(c, RED);
+  dots(c, [...line(-17, -88, 17, -88, 7), ...line(-12, -102, 12, -102, 5), ...line(-6, -114, 6, -114, 3)], 1.8);
+  band(c, k => { k.moveTo(-25, -75); k.lineTo(25, -75); }, 10, line(-22, -75, 22, -75, 9), 1.8, o.orn);
+  c.beginPath(); c.arc(0, -128, 6, 0, Math.PI * 2); leather(c, o.orn, 1.4);
+}
+
+/* ---------- limbs ---------- */
+function limbSprites(o){
+  const upper = makeSprite(-17, -17, 86, 17, c => {
+    if (o.female){
+      c.beginPath(); c.moveTo(0, -15); c.quadraticCurveTo(26, -17, 36, -10); c.lineTo(72, -8); c.arc(72, 0, 8, -Math.PI / 2, Math.PI / 2); c.lineTo(36, 10); c.quadraticCurveTo(26, 17, 0, 15); c.arc(0, 0, 15, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.skin);
+      c.beginPath(); c.moveTo(0, -15); c.quadraticCurveTo(26, -17, 36, -10); c.lineTo(36, 10); c.quadraticCurveTo(26, 17, 0, 15); c.arc(0, 0, 15, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.sleeve, 1.6);
+      band(c, k => { k.moveTo(36, -10); k.lineTo(36, 10); }, 5, line(36, -8, 36, 8, 4), 1.2, GOLD);
+      dots(c, [[12, -6], [22, -4], [12, 6], [22, 4]], 1.2);
+    } else {
+      const w = o.thick ? 15 : 13;
+      c.beginPath(); c.moveTo(0, -w); c.lineTo(72, -9); c.arc(72, 0, 9, -Math.PI / 2, Math.PI / 2); c.lineTo(0, w); c.arc(0, 0, w, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.skin);
+      for (const x of o.armBands || [28]) band(c, k => { k.moveTo(x, -12); k.lineTo(x, 12); }, 6, line(x, -10, x, 10, 4), 1.3, o.orn);
+      if (o.pads){ c.beginPath(); c.moveTo(-4, -17); c.quadraticCurveTo(20, -20, 22, 0); c.quadraticCurveTo(20, 20, -4, 17); c.arc(0, 0, 17, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, GOLD, 1.6);
+        dots(c, [...line(4, -10, 4, 10, 4), ...line(13, -7, 13, 7, 3)], 1.3); }
+    }
+    c.beginPath(); c.arc(0, 0, 3.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  });
+  const lower = makeSprite(-12, -16, 90, 16, c => {
+    c.beginPath(); c.moveTo(0, -9); c.lineTo(60, -6.5); c.lineTo(60, 6.5); c.lineTo(0, 9); c.arc(0, 0, 9, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.armDark);
+    for (const x of [42, 48, 54]) band(c, k => { k.moveTo(x, -7); k.lineTo(x, 7); }, 4, x === 48 ? line(x, -6, x, 6, 3) : null, 1.1, o.bangle || o.orn);
+    c.beginPath(); c.ellipse(72, 0, 11, 8.5, 0, 0, Math.PI * 2); leather(c, o.armDark, 1.8);
+    c.beginPath(); c.ellipse(68, -9, 3.6, 6, -0.5, 0, Math.PI * 2); leather(c, o.armDark, 1.2);
+    c.beginPath(); c.moveTo(76, -5); c.lineTo(82, -3); c.moveTo(77, 0); c.lineTo(83.5, 0); c.moveTo(76, 5); c.lineTo(82, 3); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke();
+    dots(c, [[20, 0], [32, 0]], 1.2);
+    c.beginPath(); c.arc(72, 0, 2.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+    c.beginPath(); c.arc(0, 0, 3.2, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  });
+  return [upper, lower];
+}
+
+const HUMAN_IDLE = (f, down, t, swing) => ({
+  back: [down + .38 * f + Math.sin(t * .0013) * .1 + swing, -.55 * f + Math.sin(t * .0017 + 1) * .12 + swing * .6],
+  front: [down - .3 * f + Math.sin(t * .0011 + 2) * .12 + swing, -.7 * f + Math.sin(t * .0015) * .14 + swing * .6],
+});
+function buildHuman(o){
+  const [upper, lower] = limbSprites(o);
+  const limb = x => ({ pivot: [x, 6], upper, lower, L1: 72, L2: 72 });
+  const wide = o.id === 'ravana' ? 150 : 135;
+  return {
+    id: o.id, name: o.name, note: o.note, weapons: true,
+    body: makeSprite(-wide, -110, wide, 292, c => o.body(c, o)),
+    head: makeSprite(-120, -210, 120, 130, c => { c.translate(0, 30); o.head(c, o); }),
+    headPivot: [0, -30], back: limb(-48), front: limb(48),
+    stickY: 146, top: o.top, bottom: 285, width: o.id === 'ravana' ? 280 : 200, fitUnits: 470, idle: HUMAN_IDLE,
+  };
+}
+
+/* ---------- golden deer ---------- */
+function buildDeer(){
+  const gold = '#dc7d2c', gold2 = '#b55e1f';
+  const body = makeSprite(-98, -62, 82, 102, c => {
+    c.beginPath(); c.moveTo(-66, -14); c.quadraticCurveTo(-90, -34, -86, -52); c.quadraticCurveTo(-74, -32, -60, -22); c.closePath(); leather(c, gold);
+    c.beginPath(); c.moveTo(-68, -10); c.quadraticCurveTo(-66, -30, -40, -30); c.lineTo(30, -32); c.quadraticCurveTo(58, -34, 62, -6);
+    c.quadraticCurveTo(64, 20, 44, 26); c.lineTo(-44, 28); c.quadraticCurveTo(-70, 26, -68, -10); c.closePath(); leather(c, gold);
+    checker(c, k => { k.moveTo(-24, -31); k.lineTo(24, -32); k.lineTo(26, 4); k.quadraticCurveTo(0, 12, -26, 4); k.closePath(); }, -28, -34, 28, 14, 5);
+    band(c, k => { k.moveTo(-26, 5); k.quadraticCurveTo(0, 13, 26, 5); }, 5, quadPts(-24, 6, 0, 13, 24, 6, 9), 1.5);
+    for (const [x, y] of [[-48, -8], [42, -10], [-56, 12], [-34, 14], [34, 14], [52, 8]]) rosette(c, x, y, 7);
+    band(c, k => { k.moveTo(-66, -12); k.quadraticCurveTo(-40, -36, 30, -33); }, 3, quadPts(-62, -16, -40, -34, 26, -33, 12), 1.2);
+  });
+  const head = makeSprite(-32, -128, 72, 22, c => {
+    c.beginPath(); c.moveTo(-12, 6); c.quadraticCurveTo(-6, -30, 12, -52); c.lineTo(28, -46); c.quadraticCurveTo(14, -24, 14, 8); c.closePath(); leather(c, gold);
+    band(c, k => { k.moveTo(-6, -8); k.quadraticCurveTo(4, -22, 20, -30); }, 5, quadPts(-4, -9, 4, -22, 18, -30, 6), 1.4);
+    c.beginPath();
+    c.moveTo(14, -62); c.lineTo(6, -88); c.lineTo(-6, -100); c.moveTo(6, -88); c.lineTo(14, -110); c.moveTo(9, -97); c.lineTo(24, -104);
+    c.moveTo(20, -62); c.lineTo(22, -84); c.lineTo(34, -98); c.moveTo(22, -84); c.lineTo(30, -84);
+    c.lineWidth = 5; c.strokeStyle = INK; c.stroke(); c.lineWidth = 2.6; c.strokeStyle = OCHRE; c.stroke();
+    c.beginPath(); c.moveTo(6, -54); c.quadraticCurveTo(10, -70, 26, -66); c.lineTo(52, -52); c.quadraticCurveTo(58, -46, 50, -42); c.lineTo(28, -40); c.quadraticCurveTo(14, -40, 6, -54); c.closePath(); leather(c, gold);
+    c.beginPath(); c.moveTo(8, -62); c.lineTo(-4, -78); c.lineTo(13, -68); c.closePath(); leather(c, gold2, 1.2);
+    almondEye(c, 23, -57, 6);
+    c.beginPath(); c.arc(52, -47, 2, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+    dots(c, [[38, -52], [32, -46]], 1.1);
+  });
+  const upper = makeSprite(-10, -10, 50, 10, c => { c.beginPath(); c.moveTo(0, -8); c.lineTo(40, -4); c.arc(40, 0, 4, -Math.PI / 2, Math.PI / 2); c.lineTo(0, 8); c.arc(0, 0, 8, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, gold, 1.8); dots(c, line(12, 0, 32, 0, 3), 1.2); });
+  const upper2 = makeSprite(-10, -10, 50, 10, c => { c.beginPath(); c.moveTo(0, -8); c.lineTo(40, -4); c.arc(40, 0, 4, -Math.PI / 2, Math.PI / 2); c.lineTo(0, 8); c.arc(0, 0, 8, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, gold2, 1.8); });
+  const lower2 = makeSprite(-6, -9, 56, 9, c => { c.beginPath(); c.moveTo(0, -4); c.lineTo(38, -3); c.lineTo(38, 3); c.lineTo(0, 4); c.arc(0, 0, 4, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, gold2, 1.6); c.beginPath(); c.moveTo(36, -5); c.lineTo(48, -1); c.lineTo(48, 5); c.lineTo(36, 5); c.closePath(); c.fillStyle = INK; c.fill(); });
+  const lower = makeSprite(-6, -9, 56, 9, c => {
+    c.beginPath(); c.moveTo(0, -4); c.lineTo(38, -3); c.lineTo(38, 3); c.lineTo(0, 4); c.arc(0, 0, 4, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, gold, 1.6);
+    c.beginPath(); c.moveTo(36, -5); c.lineTo(48, -1); c.lineTo(48, 5); c.lineTo(36, 5); c.closePath(); c.fillStyle = INK; c.fill();
+  });
+  return {
+    id: 'deer', name: 'Golden deer', weapons: false,
+    body, head, headPivot: [48, -18],
+    back: { pivot: [-48, 12], upper, lower, L1: 40, L2: 44 }, front: { pivot: [40, 14], upper, lower, L1: 40, L2: 44 },
+    far: [{ pivot: [-40, 8], upper: upper2, lower: lower2, L1: 40, L2: 44, follow: 'back' }, { pivot: [48, 10], upper: upper2, lower: lower2, L1: 40, L2: 44, follow: 'front' }],
+    stickY: 26, top: 125, bottom: 100, width: 180, fitUnits: 300,
+    idle: (f, down, t, swing) => ({ back: [down + .1 * f + Math.sin(t * .0016) * .06 + swing * .5, .15 * f + swing * .4], front: [down - .05 * f + Math.sin(t * .0016 + 2) * .06 + swing * .5, -.1 * f + swing * .4] }),
+  };
+}
+
+/* ---------- weapons (origin = the hand, +x along the weapon) ---------- */
+function buildWeapons(){
+  return {
+    bow: makeSprite(-40, -86, 80, 86, c => {
+      c.beginPath(); c.moveTo(-6, -80); c.lineTo(-34, 0); c.lineTo(-6, 80); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke(); // string, drawn back
+      c.beginPath(); c.moveTo(-6, -80); c.quadraticCurveTo(34, -40, 8, 0); c.quadraticCurveTo(34, 40, -6, 80); c.lineWidth = 7; c.strokeStyle = INK; c.stroke(); c.lineWidth = 4.5; c.strokeStyle = GOLD; c.stroke();
+      dots(c, [...quadPts(-4, -76, 30, -40, 8, -2, 6), ...quadPts(8, 2, 30, 40, -4, 76, 6)], 1.2);
+      c.beginPath(); c.moveTo(-34, 0); c.lineTo(64, 0); c.lineWidth = 2.6; c.strokeStyle = INK; c.stroke(); // arrow
+      c.beginPath(); c.moveTo(76, 0); c.lineTo(62, -6); c.lineTo(62, 6); c.closePath(); leather(c, '#8a8a8a', 1.2);
+      c.beginPath(); c.moveTo(-34, 0); c.lineTo(-40, -6); c.lineTo(-26, 0); c.lineTo(-40, 6); c.closePath(); leather(c, RED, 1);
+    }),
+    sword: makeSprite(-22, -14, 118, 14, c => {
+      c.beginPath(); c.moveTo(8, -5); c.lineTo(100, -3.5); c.lineTo(114, 0); c.lineTo(100, 3.5); c.lineTo(8, 5); c.closePath(); leather(c, '#c9ccd2', 1.6);
+      c.beginPath(); c.moveTo(14, 0); c.lineTo(98, 0); c.lineWidth = .9; c.strokeStyle = INK; c.stroke();
+      dots(c, line(20, 0, 90, 0, 6), 1.1);
+      c.beginPath(); c.rect(4, -12, 6, 24); leather(c, GOLD, 1.3);
+      c.beginPath(); c.rect(-16, -3.5, 20, 7); leather(c, '#6b2e17', 1.2);
+      c.beginPath(); c.arc(-18, 0, 4, 0, Math.PI * 2); leather(c, GOLD, 1.2);
+    }),
+    gada: makeSprite(-26, -30, 132, 30, c => {
+      c.beginPath(); c.rect(-18, -4, 90, 8); leather(c, '#7a4520', 1.4);
+      for (const x of [10, 40]) band(c, k => { k.moveTo(x, -5); k.lineTo(x, 5); }, 5, null, 0, GOLD);
+      c.beginPath(); c.ellipse(98, 0, 26, 21, 0, 0, Math.PI * 2); leather(c, GOLD, 2);
+      for (const k of [-10, 0, 10]){ c.beginPath(); c.moveTo(78, k); c.quadraticCurveTo(98, k * 1.6, 118, k); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke(); }
+      dots(c, [...ring(98, 0, 15, 10), [98, 0]], 1.8);
+      c.beginPath(); c.arc(126, 0, 5, 0, Math.PI * 2); leather(c, RED, 1.2);
+      c.beginPath(); c.arc(-20, 0, 5, 0, Math.PI * 2); leather(c, GOLD, 1.2);
+    }),
+  };
+}
+
+/* ---------- build both colour and shadow sets ---------- */
+const DEFS = [
+  { id: 'rama', name: 'Rama', skin: '#3f74c8', armDark: '#3567b5', cloth: '#d8692a', pattern: 'grid', orn: GOLD, orn2: RED, flap: '#b8321d', armBands: [22, 30, 38], body: bodyRama, head: headRama, top: 178, crownSide: GOLD },
+  { id: 'sita', name: 'Sita', skin: '#e3995a', armDark: '#e3995a', cloth: '#de7426', sleeve: '#3a63a8', bangle: RED, female: true, body: bodySita, head: headSita, top: 122 },
+  { id: 'hanuman', name: 'Hanuman', skin: '#8e4b24', armDark: '#7a3f1d', muzzle: '#d99a55', cloth: '#b8321d', pattern: 'grid', orn: GOLD, orn2: '#6b2e17', thick: true, armBands: [24, 34], body: bodyHanuman, head: headHanuman, top: 176 },
+  { id: 'ravana', name: 'Ravana', skin: '#9a5530', armDark: '#86472a', cloth: '#3d6b3a', pattern: 'cross', orn: GOLD, orn2: RED, armBands: [30, 40], pads: true, body: bodyRavana, head: headRavana, top: 140 },
+];
+function buildSet(shadow){
+  SH = shadow;
+  const set = {};
+  for (const d of DEFS) set[d.id] = buildHuman(d);
+  set.deer = buildDeer();
+  const weps = buildWeapons();
+  SH = false;
+  return { chars: set, weps };
+}
+const SETS = { colour: buildSet(false), shadow: buildSet(true) };
+const CHAR_IDS = ['rama', 'sita', 'hanuman', 'ravana', 'deer'];
+const WEAPONS = [['none', 'None'], ['bow', 'Bow & arrow'], ['sword', 'Sword'], ['gada', 'Gada']];
+const DEFAULT_WEP = { rama: 'bow', sita: 'none', hanuman: 'gada', ravana: 'sword', deer: 'none' };
+const CH = id => SETS.colour.chars[id];
+
+function drawSprite(c, sp, x, y, rot, s, flip = 1){
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(flip * s / R, s / R); c.drawImage(sp.cv, -sp.ox, -sp.oy); c.restore();
+}
+
+/* =========================================================
+   Smoothing
+   ========================================================= */
+class OneEuro {
+  constructor(minCutoff = .9, beta = .004, dCutoff = 1){ this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff; this.reset(); }
+  reset(){ this.x = null; this.dx = 0; this.t = null; }
+  static a(dt, cutoff){ const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
+  filter(v, t){
+    if (this.x === null){ this.x = v; this.t = t; return v; }
+    const dt = Math.max(.004, (t - this.t) / 1000); this.t = t;
+    const d = (v - this.x) / dt; this.dx += OneEuro.a(dt, this.dCutoff) * (d - this.dx);
+    this.x += OneEuro.a(dt, this.minCutoff + this.beta * Math.abs(this.dx)) * (v - this.x); return this.x;
+  }
+}
+const lerp = (a, b, k) => a + (b - a) * k;
+function angDiff(a, b){ let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return d; }
+const lerpAngle = (a, b, k) => a + angDiff(a, b) * k;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* =========================================================
+   Puppet
+   ========================================================= */
+class Puppet {
+  constructor(slot, id, wep){
+    this.slot = slot; this.f = slot === 0 ? 1 : -1;
+    const z = () => ({ x: 0, y: 0, rot: 0, s: 1, alpha: 0, head: 0, arms: { '-1': { a1: 0, a2: 0 }, '1': { a1: 0, a2: 0 } } });
+    this.P = z(); this.T = z();
+    this.filters = new Map(); this.ready = false; this.lastSeen = -1e9; this.hitT = -1e9; this.armed = true; this.straightSince = 0; this.lastShot = 0;
+    this.setChar(id, wep);
+  }
+  setChar(id, wep){ this.id = id; this.weapon = CH(id).weapons ? (wep || DEFAULT_WEP[id]) : 'none'; this.ready = false; this.setIdle(0, 0); }
+  get geo(){ return CH(this.id); }
+  pt(key, p, t){
+    let fx = this.filters.get(key + 'x'), fy = this.filters.get(key + 'y');
+    if (!fx){ fx = new OneEuro(); fy = new OneEuro(); this.filters.set(key + 'x', fx); this.filters.set(key + 'y', fy); }
+    return { x: fx.filter(p.x, t), y: fy.filter(p.y, t) };
+  }
+  val(key, v, t){ let fl = this.filters.get(key); if (!fl){ fl = new OneEuro(.7, .3); this.filters.set(key, fl); } return fl.filter(v, t); }
+  resetFilters(){ this.filters.clear(); this.nod0 = undefined; }
+  setIdle(rot, t, swing = 0){
+    const f = this.f, a = this.geo.idle(f, rot + Math.PI / 2, t, swing), back = this.T.arms[-f], front = this.T.arms[f];
+    back.a1 = a.back[0]; back.a2 = a.back[0] + a.back[1]; front.a1 = a.front[0]; front.a2 = a.front[0] + a.front[1];
+  }
+  l2w(lx, ly){ const P = this.P, co = Math.cos(P.rot), si = Math.sin(P.rot); return [P.x + (lx * co - ly * si) * P.s, P.y + (lx * si + ly * co) * P.s]; }
+  step(k, t){
+    const P = this.P, T = this.T, kk = this.ready ? k : 1;
+    P.x = lerp(P.x, T.x, kk); P.y = lerp(P.y, T.y, kk); P.s = lerp(P.s, T.s, this.ready ? .12 : 1);
+    P.rot = lerpAngle(P.rot, T.rot, kk); P.alpha = lerp(P.alpha, T.alpha, .1);
+    const hit = Math.max(0, 1 - (t - this.hitT) / 500); // knocked back when an arrow hits
+    P.head = lerp(P.head, T.head - this.f * hit * .6, kk);
+    for (const sd of ['-1', '1']){ P.arms[sd].a1 = lerpAngle(P.arms[sd].a1, T.arms[sd].a1, kk); P.arms[sd].a2 = lerpAngle(P.arms[sd].a2, T.arms[sd].a2, kk); }
+    this.knock = hit; this.ready = true;
+  }
+  limbPts(which){
+    const P = this.P, f = this.f, L = this.geo[which], side = which === 'back' ? -f : f, a = P.arms[side];
+    const [sx, sy] = this.l2w(f * L.pivot[0], L.pivot[1]);
+    const ex = sx + Math.cos(a.a1) * L.L1 * P.s, ey = sy + Math.sin(a.a1) * L.L1 * P.s;
+    return { L, a, sx, sy, ex, ey, hx: ex + Math.cos(a.a2) * L.L2 * P.s, hy: ey + Math.sin(a.a2) * L.L2 * P.s };
+  }
+  weaponPose(){
+    const fr = this.limbPts('front'), a2 = fr.a.a2;
+    return { x: fr.hx, y: fr.hy, ang: this.weapon === 'bow' ? a2 : a2 - this.f * .75 };
+  }
+  draw(c, { set = state.view, alpha = this.P.alpha, floor = H } = {}){
+    const P = this.P; if (alpha < .02) return;
+    const S = SETS[set], ch = S.chars[this.id], f = this.f, back = this.limbPts('back'), front = this.limbPts('front');
+    const dx = this.knock ? -f * this.knock * 14 * P.s : 0;
+    c.save(); c.globalAlpha = alpha; c.translate(dx, 0); c.lineCap = 'round';
+    const [bx, by] = this.l2w(0, ch.stickY);
+    c.strokeStyle = '#3a2412'; c.lineWidth = Math.max(2, P.s * 2.6);
+    for (const s of [[bx, by, bx - Math.sin(P.rot) * floor, by + Math.cos(P.rot) * floor], [back.hx, back.hy, back.hx, Math.max(back.hy, floor + 40)], [front.hx, front.hy, front.hx, Math.max(front.hy, floor + 40)]]){
+      c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]); c.stroke();
+    }
+    const limb = p => { drawSprite(c, S.chars[this.id][p === back ? 'back' : 'front'].upper, p.sx, p.sy, p.a.a1, P.s); drawSprite(c, S.chars[this.id][p === back ? 'back' : 'front'].lower, p.ex, p.ey, p.a.a2, P.s); };
+    if (ch.far){
+      const down = P.rot + Math.PI / 2;
+      ch.far.forEach(L => {
+        const src = (L.follow === 'back' ? back : front).a;
+        const a1 = down - angDiff(down, src.a1), a2 = a1 - angDiff(src.a1, src.a2);
+        const [sx, sy] = this.l2w(f * L.pivot[0], L.pivot[1]);
+        const ex = sx + Math.cos(a1) * L.L1 * P.s, ey = sy + Math.sin(a1) * L.L1 * P.s;
+        drawSprite(c, L.upper, sx, sy, a1, P.s); drawSprite(c, L.lower, ex, ey, a2, P.s);
+      });
+    }
+    limb(back);
+    drawSprite(c, ch.body, P.x, P.y, P.rot, P.s, f);
+    const [hx, hy] = this.l2w(f * ch.headPivot[0], ch.headPivot[1]);
+    drawSprite(c, ch.head, hx, hy, P.rot + P.head, P.s, f);
+    if (this.weapon !== 'none'){ const w = this.weaponPose(); drawSprite(c, S.weps[this.weapon], w.x, w.y, w.ang, P.s); }
+    limb(front);
+    c.restore();
+  }
+}
+let choice = { p1: 'rama', p2: 'ravana', w1: 'bow', w2: 'sword' };
+try { const sv = JSON.parse(localStorage.getItem('pavapetti-theatre') || 'null'); if (sv && CH(sv.p1) && CH(sv.p2)) choice = { ...choice, ...sv }; } catch {}
+if (CH(params.get('p1'))){ choice.p1 = params.get('p1'); choice.w1 = DEFAULT_WEP[choice.p1]; }
+if (CH(params.get('p2'))){ choice.p2 = params.get('p2'); choice.w2 = DEFAULT_WEP[choice.p2]; }
+const puppets = [new Puppet(0, choice.p1, choice.w1), new Puppet(1, choice.p2, choice.w2)];
+
+/* =========================================================
+   Arrows
+   ========================================================= */
+const arrows = [];
+function fireArrow(pp, t){
+  if (pp.weapon !== 'bow' || pp.P.alpha < .5 || t - pp.lastShot < 700) return;
+  pp.lastShot = t;
+  const w = pp.weaponPose(), sp = 1300;
+  arrows.push({ x: w.x + Math.cos(w.ang) * 60 * pp.P.s, y: w.y + Math.sin(w.ang) * 60 * pp.P.s, vx: Math.cos(w.ang) * sp, vy: Math.sin(w.ang) * sp, s: pp.P.s, from: pp, t });
+}
+function updateArrows(t, dt){
+  for (let i = arrows.length - 1; i >= 0; i--){
+    const a = arrows[i]; a.vy += 260 * dt; a.x += a.vx * dt; a.y += a.vy * dt;
+    for (const pp of puppets){
+      if (pp === a.from || pp.P.alpha < .5) continue;
+      const cx = pp.P.x, cy = pp.P.y + 60 * pp.P.s;
+      if (Math.abs(a.x - cx) < 60 * pp.P.s && Math.abs(a.y - cy) < 170 * pp.P.s){ pp.hitT = t; arrows.splice(i, 1); toast('Hit!'); break; }
+    }
+    if (arrows[i] === a && (a.x < -200 || a.x > W + 200 || a.y > H + 200 || t - a.t > 3000)) arrows.splice(i, 1);
+  }
+}
+function drawArrows(c){
+  for (const a of arrows){
+    const ang = Math.atan2(a.vy, a.vx), L = 90 * a.s;
+    c.save(); c.translate(a.x, a.y); c.rotate(ang);
+    c.strokeStyle = INK; c.lineWidth = Math.max(2, 2.6 * a.s); c.beginPath(); c.moveTo(-L, 0); c.lineTo(0, 0); c.stroke();
+    c.fillStyle = state.view === 'shadow' ? INK : '#8a8a8a'; c.beginPath(); c.moveTo(12 * a.s, 0); c.lineTo(-4 * a.s, -6 * a.s); c.lineTo(-4 * a.s, 6 * a.s); c.closePath(); c.fill();
+    c.fillStyle = state.view === 'shadow' ? INK : RED; c.beginPath(); c.moveTo(-L, 0); c.lineTo(-L - 8 * a.s, -6 * a.s); c.lineTo(-L + 6 * a.s, 0); c.lineTo(-L - 8 * a.s, 6 * a.s); c.closePath(); c.fill();
+    c.restore();
+  }
+}
+function syncFireBtn(){ $('#fireBtn').classList.toggle('hidden', !puppets.some(p => p.weapon === 'bow')); }
+
+/* =========================================================
+   Tracking → puppet
+   ========================================================= */
+let vw = 1280, vh = 720, sizeK = 1;
+function cover(){ const c = Math.max(W / vw, H / vh); const dw = vw * c, dh = vh * c; return { c, ox: (W - dw) / 2, oy: (H - dh) / 2, dw, dh }; }
+function toScreen(l){ const cr = cover(); return { x: cr.ox + (1 - l.x) * cr.dw, y: cr.oy + l.y * cr.dh }; }
+function fitScale(g){ return Math.min(.72 * H / g.fitUnits, .42 * W / g.width); }
+const footY = (g, s) => H * .85 - g.bottom * s;
+
+function poseToPuppet(pp, lm, t, count){
+  const geo = pp.geo, T = pp.T, f = pp.f;
+  let A = pp.pt('s11', toScreen(lm[11]), t), B = pp.pt('s12', toScreen(lm[12]), t);
+  let chainA = [11, 13, 15], chainB = [12, 14, 16];
+  if (A.x > B.x){ [A, B] = [B, A]; [chainA, chainB] = [chainB, chainA]; }
+  const s = fitScale(geo) * (count > 1 ? .86 : 1) * sizeK, shoulderAng = Math.atan2(B.y - A.y, B.x - A.x);
+  T.s = s; T.rot = clamp(shoulderAng * .7, -.45, .45);
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  T.x = clamp(mx, W * .14, W * .86); T.y = footY(geo, s) + clamp(my / H - .55, -.2, .2) * H * .08;
+  const setArm = (side, chain) => {
+    const [, ei, wi] = chain, S = side < 0 ? A : B;
+    if ((lm[ei].visibility ?? 1) > .5){
+      const E = pp.pt('e' + ei, toScreen(lm[ei]), t);
+      T.arms[side].a1 = Math.atan2(E.y - S.y, E.x - S.x);
+      if ((lm[wi].visibility ?? 1) > .45){ const Wr = pp.pt('w' + wi, toScreen(lm[wi]), t); T.arms[side].a2 = Math.atan2(Wr.y - E.y, Wr.x - E.x); }
+    }
+  };
+  setArm(-1, chainA); setArm(1, chainB);
+  if (geo.id === 'deer'){ // legs swing like walking, but never further than a stride
+    const down = T.rot + Math.PI / 2;
+    for (const sd of ['-1', '1']){ const a = T.arms[sd], k = clamp(angDiff(down, a.a1) * .6, -.9, .9), b = clamp(angDiff(a.a1, a.a2) * .6, -.7, .7); a.a1 = down + k; a.a2 = a.a1 + b; }
+  }
+  const e7 = lm[7], e8 = lm[8], no = lm[0];
+  if ((no.visibility ?? 1) > .5 && (e7.visibility ?? 1) > .3 && (e8.visibility ?? 1) > .3){
+    let L = toScreen(e7), Rr = toScreen(e8); if (L.x > Rr.x) [L, Rr] = [Rr, L];
+    const N = toScreen(no), earD = Math.max(1, Math.hypot(Rr.x - L.x, Rr.y - L.y));
+    const tilt = pp.val('tilt', Math.atan2(Rr.y - L.y, Rr.x - L.x) - shoulderAng, t);
+    const nod = pp.val('nod', (N.y - (L.y + Rr.y) / 2) / earD, t);
+    pp.nod0 = pp.nod0 === undefined ? nod : lerp(pp.nod0, nod, .002);
+    T.head = clamp(tilt * 1.1 + f * (nod - pp.nod0) * 1.6, -.6, .6);
+  }
+  // straighten the bow arm and hold it to release an arrow
+  if (pp.weapon === 'bow'){
+    const fa = T.arms[f], straight = Math.abs(angDiff(fa.a1, fa.a2)) < .3 && Math.cos(fa.a2) * f > .2;
+    if (!straight){ pp.straightSince = 0; if (Math.abs(angDiff(fa.a1, fa.a2)) > .6) pp.armed = true; }
+    else if (pp.armed){ if (!pp.straightSince) pp.straightSince = t; else if (t - pp.straightSince > 250){ fireArrow(pp, t); pp.armed = false; } }
+  }
+  T.alpha = 1; pp.lastSeen = t;
+}
+
+/* =========================================================
+   Rendering
+   ========================================================= */
+function drawVideo(c){
+  if (state.demo || !video.videoWidth){ const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#efe3d1'); gr.addColorStop(1, '#d9c3a5'); c.fillStyle = gr; c.fillRect(0, 0, W, H); return; }
+  const cr = cover(); c.save(); c.translate(cr.ox + cr.dw, cr.oy); c.scale(-1, 1); c.drawImage(video, 0, 0, cr.dw, cr.dh); c.restore();
+}
+function drawCloth(c, w, h, t){
+  const band = h * .12, flick = .92 + .05 * Math.sin(t * .011) + .03 * Math.sin(t * .037 + 1.3);
+  c.fillStyle = '#120a05'; c.fillRect(0, 0, w, h);
+  const gr = c.createRadialGradient(w / 2, h - band, h * .04, w / 2, h * .62, Math.max(w, h) * .78 * flick);
+  gr.addColorStop(0, '#fff2cc'); gr.addColorStop(.3, '#fbc777'); gr.addColorStop(.68, '#e88a35'); gr.addColorStop(1, '#6b2e0e');
+  c.fillStyle = gr; c.fillRect(0, 0, w, h - band);
+  c.globalAlpha = .05; c.fillStyle = '#5a3414'; for (let x = 0; x < w; x += 6) c.fillRect(x, 0, 1, h - band); c.globalAlpha = 1;
+  const n = Math.max(5, Math.round(w / 170));
+  for (let i = 0; i < n; i++){
+    const x = w * (i + .5) / n, fy = h * .42, f = .85 + .15 * Math.sin(t * .02 + i * 1.7);
+    const lg2 = c.createRadialGradient(x, fy, 0, x, fy, 46 * f); lg2.addColorStop(0, 'rgba(255,250,225,.95)'); lg2.addColorStop(.25, 'rgba(255,225,160,.5)'); lg2.addColorStop(1, 'rgba(255,200,120,0)');
+    c.fillStyle = lg2; c.beginPath(); c.ellipse(x, fy, 18 * f, 40 * f, 0, 0, Math.PI * 2); c.fill(); // lamp flames glowing through the cloth
+  }
+  c.fillStyle = '#0c0704'; c.fillRect(0, h - band, w, band);
+}
+// draws the puppet layer as a black leather silhouette; punched holes stay open so light shows through
+function shadowComposite(dst, src, silC, silG, w, h, t){
+  silG.setTransform(1, 0, 0, 1, 0, 0); silG.clearRect(0, 0, silC.width, silC.height);
+  silG.globalCompositeOperation = 'source-over'; silG.drawImage(src, 0, 0);
+  silG.globalCompositeOperation = 'source-in'; silG.fillStyle = '#0d0503'; silG.fillRect(0, 0, silC.width, silC.height);
+  silG.globalCompositeOperation = 'source-over';
+  const wob = Math.sin(t * .013) * 1.2;
+  dst.save();
+  if (canFilter) dst.filter = 'blur(3px)';
+  dst.globalAlpha = .25; dst.drawImage(silC, -7 + wob, 2, w, h); dst.drawImage(silC, 7 - wob, 2, w, h);
+  if (canFilter) dst.filter = 'blur(.6px)';
+  dst.globalAlpha = .97; dst.drawImage(silC, 0, 0, w, h);
+  dst.restore();
+}
+function compose(t){
+  lg.setTransform(DPR, 0, 0, DPR, 0, 0); lg.clearRect(0, 0, W, H);
+  for (const pp of puppets) pp.draw(lg);
+  drawArrows(lg);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (state.view === 'colour'){
+    drawVideo(g); g.save(); g.shadowColor = 'rgba(30,12,4,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 8; g.drawImage(layer, 0, 0, W, H); g.restore();
+  } else {
+    drawCloth(g, W, H, t); shadowComposite(g, layer, sil, sg, W, H, t);
+    g.fillStyle = '#0c0704'; g.fillRect(0, H - H * .12, W, H * .12);
+  }
+}
+
+/* =========================================================
+   Demo poses (no camera)
+   ========================================================= */
+function demoPose(t, cx, ph, aimAt){
+  const lm = Array.from({length: 33}, () => ({ x: .5, y: .5, z: 0, visibility: 1 }));
+  const set = (i, x, y) => { lm[i] = { x: 1 - x, y, z: 0, visibility: 1 }; };
+  const sway = Math.sin(t * .0007 + ph) * .03, shY = .5;
+  set(11, cx - .06 + sway, shY); set(12, cx + .06 + sway, shY);
+  const a = Math.sin(t * .0021 + ph), b = Math.sin(t * .0016 + 1.4 + ph);
+  const el = [cx - .06 + sway - .05, shY + .02 - a * .1]; set(13, el[0], el[1]); set(15, el[0] - .03 + a * .02, el[1] - .1 - a * .06);
+  const cyc = ((t / 1000 + ph) % 4) / 4, d = aimAt > 0 ? 1 : -1;
+  if (cyc > .55){ const e = [cx + d * .06 + sway + d * .06, shY + .0]; set(aimAt > 0 ? 14 : 13, e[0], e[1]); set(aimAt > 0 ? 16 : 15, e[0] + d * .065, e[1] - .002); } // aim
+  else { const er = [cx + d * (.06 + .05) + sway, shY + .1 + b * .05]; set(aimAt > 0 ? 14 : 13, er[0], er[1]); set(aimAt > 0 ? 16 : 15, er[0] + d * .04, er[1] + .02 - b * .14); }
+  const tilt = Math.sin(t * .0013 + ph) * .25, nod = Math.sin(t * .0019 + ph) * .02, hx = cx + sway, hy = shY - .17;
+  set(7, hx - .03 * Math.cos(tilt), hy - .03 * Math.sin(tilt) * 1.7); set(8, hx + .03 * Math.cos(tilt), hy + .03 * Math.sin(tilt) * 1.7); set(0, hx, hy + .02 + nod);
+  return lm;
+}
+
+/* =========================================================
+   MediaPipe
+   ========================================================= */
+let poseLM = null, loading = null;
+async function ensureTask(){
+  if (poseLM) return;
+  const mod = await import(`${MP_URL}/vision_bundle.mjs`);
+  const files = await mod.FilesetResolver.forVisionTasks(`${MP_URL}/wasm`);
+  const opts = d => ({ baseOptions: { modelAssetPath: POSE_MODEL, delegate: d }, runningMode: 'VIDEO', numPoses: 2, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 });
+  try { poseLM = await mod.PoseLandmarker.createFromOptions(files, opts('GPU')); } catch { poseLM = await mod.PoseLandmarker.createFromOptions(files, opts('CPU')); }
+}
+function applyPoses(list, t){
+  const people = list.filter(lm => (lm[11].visibility ?? 1) > .5 && (lm[12].visibility ?? 1) > .5)
+    .map(lm => ({ lm, x: (toScreen(lm[11]).x + toScreen(lm[12]).x) / 2 })).sort((a, b) => a.x - b.x).slice(0, 2);
+  people.forEach((p, i) => poseToPuppet(puppets[i], p.lm, t, people.length));
+  return people.length;
+}
+
+/* =========================================================
+   Main loop
+   ========================================================= */
+let lastVideoTime = -1, lastTs = 0, anySeen = 0, lastT = 0;
+function detect(t){
+  if (state.demo){ vw = 1280; vh = 720; applyPoses([demoPose(t, .34, 0, 1), demoPose(t, .66, 2.1, -1)], t); anySeen = t; return; }
+  if (!video.videoWidth || video.readyState < 2 || !poseLM) return;
+  vw = video.videoWidth; vh = video.videoHeight;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
+  try { if (applyPoses(poseLM.detectForVideo(video, ts).landmarks || [], t)) anySeen = t; } catch (e) { console.warn(e); }
+}
+function updateLost(t){
+  puppets.forEach((pp, i) => {
+    if (t - pp.lastSeen > 700){
+      pp.T.alpha = i === 0 ? .3 : 0;
+      if (i === 0 && !pp.ready){ pp.T.s = fitScale(pp.geo); pp.T.x = W / 2; pp.T.y = footY(pp.geo, pp.T.s); pp.T.rot = 0; }
+      pp.setIdle(pp.T.rot, t); pp.T.head = Math.sin(t * .0012) * .06;
+      if (t - pp.lastSeen > 1500) pp.resetFilters();
+    }
+  });
+}
+const HINT = 'Step back so your head, shoulders and arms are in view. Move your arms, tilt or nod your head. Straighten your arm to fire an arrow.';
+const LOST = 'Can\'t see your shoulders. Step back from the laptop a little.';
+let hintText = '', trackStart = 0;
+function setHint(txt, lost){ if (txt !== hintText){ hintText = txt; $('#hint').textContent = txt; } $('#hint').classList.toggle('lost', !!lost); }
+function loop(t){
+  requestAnimationFrame(loop);
+  const dt = Math.min(.05, (t - lastT) / 1000 || 0); lastT = t;
+  if (!$('#startOverlay').classList.contains('hidden')) drawIntro(t);
+  if (!state.running) return;
+  detect(t); updateLost(t);
+  for (const pp of puppets) pp.step(.4, t);
+  updateArrows(t, dt);
+  compose(t);
+  const tracking = t - anySeen < 700;
+  if (tracking && !trackStart) trackStart = t; if (!tracking) trackStart = 0;
+  if (loading) setHint('Loading the tracking model…'); else setHint(tracking ? HINT : LOST, !tracking);
+  $('#hint').style.opacity = (!loading && tracking && t - trackStart > 6000) ? 0 : 1;
+}
+requestAnimationFrame(loop);
+
+/* =========================================================
+   Fun start screen: all five puppets dance on a lit screen
+   ========================================================= */
+const introCv = $('#introCv'), ig = introCv.getContext('2d');
+const iLayer = document.createElement('canvas'), il = iLayer.getContext('2d');
+const iSil = document.createElement('canvas'), isg = iSil.getContext('2d');
+const cast = [['rama', 0], ['hanuman', 0], ['deer', 0], ['sita', 1], ['ravana', 1]].map(([id, slot]) => new Puppet(slot, id));
+let excited = 0;
+$('#startBtn').addEventListener('mouseenter', () => excited = 1); $('#startBtn').addEventListener('mouseleave', () => excited = 0);
+function drawIntro(t){
+  const r = introCv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2), w = Math.max(1, r.width), h = Math.max(1, r.height);
+  for (const cv of [introCv, iLayer, iSil]) if (cv.width !== Math.round(w * d)){ cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  il.setTransform(d, 0, 0, d, 0, 0); il.clearRect(0, 0, w, h);
+  const n = cast.length, narrow = w < 500;
+  cast.forEach((pp, i) => {
+    const g0 = pp.geo, s = Math.min(.5 * h / g0.fitUnits, (w / n) * .9 / g0.width) * (narrow ? 1.1 : 1);
+    const ph = i * 1.3, jump = excited ? Math.abs(Math.sin(t * .008 + ph)) * h * .05 : Math.abs(Math.sin(t * .0025 + ph)) * h * .012;
+    pp.T.s = s; pp.T.x = w * (i + .5) / n; pp.T.y = h * .86 - g0.bottom * s - jump; pp.T.rot = Math.sin(t * .0015 + ph) * .08; pp.T.alpha = 1;
+    pp.setIdle(pp.T.rot, t + ph * 900, excited ? Math.sin(t * .01 + ph) * .6 : 0);
+    if (pp.geo.weapons && excited){ const fa = pp.T.arms[pp.f]; fa.a1 = -Math.PI / 2 - pp.f * .5; fa.a2 = fa.a1 - pp.f * .3; } // wave up when you hover the button
+    pp.T.head = Math.sin(t * .002 + ph) * .15;
+    pp.step(.25, t); pp.draw(il, { set: 'shadow', alpha: 1, floor: h });
+  });
+  ig.setTransform(d, 0, 0, d, 0, 0);
+  drawCloth(ig, w, h, t);
+  shadowComposite(ig, iLayer, iSil, isg, w, h, t);
+  ig.fillStyle = '#0c0704'; ig.fillRect(0, h * .88, w, h * .12);
+}
+
+/* =========================================================
+   Character + weapon picker
+   ========================================================= */
+function thumb(id, slot){
+  const g0 = CH(id), cv = document.createElement('canvas'), w = 120, h = 150; cv.width = w * 2; cv.height = h * 2;
+  const c = cv.getContext('2d'); c.scale(2, 2);
+  const pp = new Puppet(slot, id), s = Math.min((h - 16) / (g0.top + g0.bottom), (w - 8) / g0.width);
+  pp.T.s = s; pp.T.x = w / 2; pp.T.y = 10 + g0.top * s; pp.T.alpha = 1; pp.setIdle(0, 0); pp.step(1, 0);
+  pp.draw(c, { set: 'colour', alpha: 1, floor: h });
+  return cv;
+}
+function buildPicker(){
+  for (const [slot, pk, wk] of [[0, 'p1', 'w1'], [1, 'p2', 'w2']]){
+    const row = $(`#pick-${pk}`); row.innerHTML = '';
+    for (const id of CHAR_IDS){
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pick' + (choice[pk] === id ? ' on' : ''); b.setAttribute('aria-pressed', choice[pk] === id);
+      b.append(thumb(id, slot));
+      const lab = document.createElement('span'); lab.innerHTML = `<b>${CH(id).name}</b>`; b.append(lab);
+      b.addEventListener('click', () => { choice[pk] = id; choice[wk] = DEFAULT_WEP[id]; puppets[slot].setChar(id, choice[wk]); save(); buildPicker(); });
+      row.append(b);
+    }
+    const wr = $(`#wep-${pk}`); wr.innerHTML = '';
+    for (const [wid, label] of WEAPONS){
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'wep' + (puppets[slot].weapon === wid ? ' on' : ''); b.textContent = label;
+      b.disabled = !CH(choice[pk]).weapons && wid !== 'none';
+      b.addEventListener('click', () => { choice[wk] = wid; puppets[slot].weapon = wid; save(); buildPicker(); });
+      wr.append(b);
+    }
+  }
+  syncFireBtn();
+}
+function save(){ try { localStorage.setItem('pavapetti-theatre', JSON.stringify(choice)); } catch {} }
+function openPicker(){ buildPicker(); $('#picker').classList.remove('hidden'); }
+function closePicker(){ $('#picker').classList.add('hidden'); }
+$('#charBtn').addEventListener('click', openPicker);
+$('#startChars').addEventListener('click', openPicker);
+$('#pickDone').addEventListener('click', closePicker);
+$('#picker').addEventListener('click', e => { if (e.target.id === 'picker') closePicker(); });
+
+/* =========================================================
+   UI
+   ========================================================= */
+function syncUI(){
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
+  const showPrev = state.running && !state.demo && state.view === 'shadow';
+  video.classList.toggle('preview', showPrev); $('#previewLabel').style.display = showPrev ? 'block' : 'none';
+  syncFireBtn();
+}
+function setView(v){ state.view = v; syncUI(); }
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+$('#fireBtn').addEventListener('click', () => { const t = performance.now(); puppets.forEach(p => fireArrow(p, t)); });
+
+async function startCamera(){
+  $('#startBtn').disabled = true; $('#startBtn').textContent = 'Lighting the lamps…';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    state.demo = false; state.running = true;
+    $('#startOverlay').classList.add('hidden'); $('#errorOverlay').classList.add('hidden'); syncUI();
+    loading = ensureTask().catch(e => { console.error(e); toast('Couldn\'t load the tracking model. Check the internet connection.'); });
+    await loading; loading = null;
+  } catch (e) {
+    console.error(e);
+    const inFrame = window.self !== window.top, insecure = !window.isSecureContext || !navigator.mediaDevices;
+    $('#errorText').textContent = insecure ? 'The camera only works when this page is opened over https (for example on your Vercel link), not as a file on your computer.'
+      : e && e.name === 'NotAllowedError' ? (inFrame ? 'The camera is blocked. Allow camera access for this site in the browser\'s address bar, or open the theatre in its own tab.' : 'Camera permission was blocked. Click the icon at the left of the address bar, set Camera to Allow, then try again.')
+      : 'No camera was found, or another app is using it. Close other apps that use the camera and try again.';
+    $('#newTabBtn').classList.toggle('hidden', !inFrame);
+    $('#startOverlay').classList.add('hidden'); $('#errorOverlay').classList.remove('hidden');
+  } finally { $('#startBtn').disabled = false; $('#startBtn').textContent = 'Light the lamps · Turn on camera'; }
+}
+function startDemo(){ state.demo = true; state.running = true; vw = 1280; vh = 720; $('#startOverlay').classList.add('hidden'); $('#errorOverlay').classList.add('hidden'); syncUI(); }
+$('#startBtn').addEventListener('click', startCamera);
+$('#retryBtn').addEventListener('click', () => { $('#errorOverlay').classList.add('hidden'); startCamera(); });
+$('#demoBtn').addEventListener('click', startDemo); $('#demoBtn2').addEventListener('click', startDemo);
+$('#newTabBtn').addEventListener('click', () => { window.open(location.href.replace(/embed=1&?/, ''), '_blank'); });
+function stopCamera(){ const s = video.srcObject; if (s) s.getTracks().forEach(tr => tr.stop()); video.srcObject = null; }
+$('#closeBtn').addEventListener('click', () => {
+  stopCamera();
+  if (window.parent !== window) window.parent.postMessage({ type: 'pavapetti-ar-close' }, '*');
+  else if (history.length > 1) history.back(); else location.href = '/';
+});
+addEventListener('message', e => { if (e.data && e.data.type === 'pavapetti-ar-stop') stopCamera(); });
+if (window.parent !== window) $('#closeBtn').textContent = '← Back to the stage';
+
+function toast(msg){ const el = $('#toast'); el.textContent = msg; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 1600); }
+$('#shootBtn').addEventListener('click', () => {
+  if (!state.running) return;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.font = '600 18px Georgia, serif'; g.fillStyle = 'rgba(255,255,255,.9)'; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6;
+  g.fillText('Pavapetti · Tholpavakoothu', W - 20, H - 20); g.shadowBlur = 0; g.textAlign = 'left';
+  stage.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `pavapetti-${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+  const f = $('#flash'); f.style.opacity = .8; setTimeout(() => f.style.opacity = 0, 90); toast('Photo saved to your downloads');
+});
+addEventListener('keydown', e => {
+  if (e.key === ' ' && state.running){ e.preventDefault(); const t = performance.now(); puppets.forEach(p => fireArrow(p, t)); }
+  if (e.key === 's' || e.key === 'S') setView(state.view === 'shadow' ? 'colour' : 'shadow');
+  if (e.key === 'c' || e.key === 'C') ($('#picker').classList.contains('hidden') ? openPicker : closePicker)();
+  if (e.key === 'Escape') closePicker();
+  if (e.key === '+' || e.key === '=') sizeK = Math.min(1.6, sizeK + .1);
+  if (e.key === '-') sizeK = Math.max(.6, sizeK - .1);
+});
+syncUI();
+if (params.has('demo')) startDemo();
+if (params.has('pick')) openPicker();
+</script>
+</body>
+</html>
