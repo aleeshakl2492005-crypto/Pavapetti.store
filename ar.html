@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pavapetti · Puppetry</title>
+<style>
+  :root{
+    --lime:#f1e7d8; --terracotta:#b5532b; --ink:#2a1a12; --muted:#7a6250;
+    --glass:rgba(24,14,8,.62); --line:rgba(255,236,210,.18);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#120a05;color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+  #stage{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  #cam{position:fixed;opacity:0;width:2px;height:2px;pointer-events:none;transform:scaleX(-1)}
+  #cam.preview{opacity:1;width:168px;height:126px;top:120px;right:18px;object-fit:cover;
+    border-radius:12px;border:2px solid rgba(255,236,210,.55);box-shadow:0 6px 20px rgba(0,0,0,.45)}
+  #previewLabel{position:fixed;top:126px;right:26px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+    background:rgba(0,0,0,.55);padding:3px 7px;border-radius:6px;display:none;z-index:3}
+
+  /* top bar */
+  .top{position:fixed;top:0;left:0;right:0;height:60px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 18px;z-index:5;pointer-events:none}
+  .top>*{pointer-events:auto}
+  .btn{border:1px solid var(--line);background:var(--glass);color:#fff;border-radius:999px;padding:9px 16px;
+    font:500 14px/1 inherit;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .btn:hover{background:rgba(24,14,8,.8)}
+  .brand{font-family:Georgia,"Times New Roman",serif;font-size:18px;letter-spacing:.04em;
+    background:var(--glass);padding:8px 16px;border-radius:999px;border:1px solid var(--line);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .brand b{color:#f0b07a;font-weight:600}
+
+  /* bottom controls */
+  .controls{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;
+    z-index:5;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px)}
+  .seg{display:flex;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:4px;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .seg button{border:0;background:transparent;color:#f3e6d6;padding:9px 16px;border-radius:999px;cursor:pointer;
+    font:500 14px/1 inherit;white-space:nowrap}
+  .seg button.on{background:var(--terracotta);color:#fff}
+  .shoot{width:54px;height:54px;border-radius:50%;border:3px solid #fff;background:rgba(255,255,255,.18);cursor:pointer;
+    display:grid;place-items:center}
+  .shoot::after{content:"";width:38px;height:38px;border-radius:50%;background:#fff}
+  .shoot:active::after{transform:scale(.9)}
+  .hint{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:4;background:var(--glass);
+    border:1px solid var(--line);padding:9px 16px;border-radius:12px;font-size:14px;line-height:1.35;text-align:center;
+    max-width:min(560px,calc(100vw - 32px));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .3s}
+  .hint.lost{border-color:rgba(240,176,122,.7)}
+
+  .sheet{max-width:640px;text-align:left;max-height:calc(100vh - 32px);overflow:auto}
+  .sheet h1{text-align:center}.sheet>p{text-align:center}
+  .sheet h2{font-size:14px;font-weight:600;line-height:1;color:var(--muted);margin:16px 0 8px;font-family:inherit}
+  .picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .pick{border:1.5px solid #d8c6ae;background:#fff;border-radius:14px;padding:8px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font:inherit;color:var(--ink)}
+  .pick canvas{width:100%;max-width:120px;height:auto;aspect-ratio:120/150}
+  .pick span{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.3}
+  .pick span b{display:block;color:var(--ink);font-size:14px}
+  .pick.on{border-color:var(--terracotta);box-shadow:0 0 0 3px rgba(181,83,43,.18);background:#fff8f2}
+  .sheet .primary{margin-top:18px}
+  @media (max-width:520px){.picks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  /* overlays */
+  .overlay{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;
+    background:radial-gradient(ellipse at 50% 85%,#f7dfae 0%,#d79a55 38%,#6b3a17 75%,#1b0e06 100%)}
+  .card{max-width:460px;width:100%;background:var(--lime);color:var(--ink);border-radius:20px;padding:30px 28px;
+    box-shadow:0 24px 60px rgba(0,0,0,.4);text-align:center}
+  .card h1{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:28px;margin-bottom:10px}
+  .card p{color:var(--muted);font-size:15px;line-height:1.5;margin-bottom:14px}
+  .card .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+  .card .modes button{display:flex;flex-direction:column;justify-content:flex-start;border:1.5px solid #d8c6ae;background:#fff;border-radius:14px;padding:14px 10px;cursor:pointer;
+    text-align:left;color:var(--ink);font:inherit}
+  .card .modes button.on{border-color:var(--terracotta);box-shadow:0 0 0 3px rgba(181,83,43,.15)}
+  .card .modes strong{display:block;font-size:15px;margin-bottom:4px}
+  .card .modes span{font-size:12.5px;color:var(--muted);line-height:1.35;display:block}
+  .primary{width:100%;border:0;background:var(--terracotta);color:#fff;border-radius:999px;padding:14px;
+    font:600 16px/1 inherit;cursor:pointer}
+  .primary:disabled{opacity:.6;cursor:wait}
+  .small{font-size:12.5px !important;margin:12px 0 0 !important}
+  .link{background:none;border:0;color:var(--terracotta);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;margin-top:10px}
+  .hidden{display:none !important}
+  .flash{position:fixed;inset:0;background:#fff;z-index:20;pointer-events:none;opacity:0;transition:opacity .35s}
+  .toast{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:6;background:var(--glass);
+    border:1px solid var(--line);padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s}
+  @media (max-width:640px){
+    .brand{font-size:15px;padding:7px 12px}
+    .seg button{padding:8px 11px;font-size:13px}
+    #cam.preview{width:112px;height:84px}
+    .hint{top:58px;font-size:13px}
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+<div id="previewLabel">You</div>
+
+<div class="top">
+  <button class="btn" id="closeBtn">← Back to store</button>
+  <div class="brand"><b>Pavapetti</b> AR</div>
+  <button class="btn" id="charBtn">Characters</button>
+</div>
+
+<div class="hint" id="hint">Loading…</div>
+
+<div class="controls" id="controls">
+  <div class="seg" id="modeSeg">
+    <button data-mode="puppeteer">Be the puppeteer</button>
+    <button data-mode="hold">Hold the puppet</button>
+  </div>
+  <button class="shoot" id="shootBtn" title="Take a photo" aria-label="Take a photo"></button>
+  <div class="seg" id="viewSeg">
+    <button data-view="shadow">Shadow screen</button>
+    <button data-view="colour">Colour</button>
+  </div>
+</div>
+
+<div class="overlay" id="startOverlay">
+  <div class="card">
+    <h1>Try Pavapetti in AR</h1>
+    <p>Use your laptop camera to move Tholpavakoothu puppets, the same way puppeteers do behind the screen. Play alone or with a friend.</p>
+    <div class="modes" id="startModes">
+      <button data-mode="puppeteer"><strong>Be the puppeteer</strong><span>The puppet copies your arms and head. Two people can play.</span></button>
+      <button data-mode="hold"><strong>Hold the puppet</strong><span>Hold a puppet in each hand, or one each with a friend.</span></button>
+    </div>
+    <button class="primary" id="startBtn">Turn on camera</button>
+    <button class="link" id="startChars">Choose your puppets</button>
+    <p class="small">The camera is used only on this device. Nothing is recorded or uploaded.</p>
+    <button class="link" id="demoBtn">No camera? See a preview</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="errorOverlay">
+  <div class="card">
+    <h1>Camera not available</h1>
+    <p id="errorText">We couldn't open your camera.</p>
+    <button class="primary" id="retryBtn">Try again</button>
+    <button class="primary hidden" id="newTabBtn" style="margin-top:10px">Open in a new tab</button>
+    <button class="link" id="demoBtn2">See a preview without the camera</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="picker" style="background:rgba(12,6,3,.72);z-index:12">
+  <div class="card sheet">
+    <h1>Choose your puppets</h1>
+    <p>Player 1 stands on the left of the camera, player 2 on the right.</p>
+    <h2>Player 1</h2><div class="picks" id="pick-p1"></div>
+    <h2>Player 2</h2><div class="picks" id="pick-p2"></div>
+    <button class="primary" id="pickDone">Done</button>
+  </div>
+</div>
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+/* =========================================================
+   Pavapetti AR — "Be the puppeteer" + "Hold the puppet"
+   Four characters (Rama, Sita, Ravana, Golden deer), two players.
+   Arms AND head follow you. Tracking: MediaPipe Tasks Vision.
+   URL options: ?mode=puppeteer|hold &view=shadow|colour &p1=rama &p2=sita &demo
+   ========================================================= */
+const MP_VER = '0.10.14';
+const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
+const POSE_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const qsView = (params.get('view') || '').toLowerCase();
+const state = { mode: params.get('mode') === 'hold' ? 'hold' : 'puppeteer', view: null, demo: false, running: false };
+state.view = qsView === 'colour' || qsView === 'color' ? 'colour' : qsView === 'shadow' ? 'shadow' : (state.mode === 'hold' ? 'colour' : 'shadow');
+
+/* ---------- canvases ---------- */
+const stage = $('#stage'), g = stage.getContext('2d');
+const layer = document.createElement('canvas'), lg = layer.getContext('2d');
+const sil = document.createElement('canvas'), sg = sil.getContext('2d');
+const video = $('#cam');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  for (const c of [stage, layer, sil]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+}
+addEventListener('resize', resize); resize();
+const canFilter = 'filter' in g && (() => { try { g.filter = 'blur(1px)'; const ok = g.filter === 'blur(1px)'; g.filter = 'none'; return ok; } catch { return false; } })();
+
+/* =========================================================
+   Sprite helpers. Every character is drawn facing right; the
+   puppet on the right side of the screen is mirrored.
+   ========================================================= */
+const R = 2.6;
+const LINE = '#3b2414', BLACK = '#1c120c', YELLOW = '#e2b448', RED = '#a52e1f', GREEN = '#2e6a45';
+function makeSprite(x0, y0, x1, y1, draw){
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((x1 - x0) * R); cv.height = Math.ceil((y1 - y0) * R);
+  const c = cv.getContext('2d');
+  c.scale(R, R); c.translate(-x0, -y0); c.lineJoin = 'round'; c.lineCap = 'round';
+  draw(c);
+  return { cv, ox: -x0 * R, oy: -y0 * R };
+}
+function paint(c, fill, lw = 1.6){ c.fillStyle = fill; c.fill(); c.lineWidth = lw; c.strokeStyle = LINE; c.stroke(); }
+function holes(c, pts, r = 1.7){
+  c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath();
+  for (const [x, y] of pts){ c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); }
+  c.fill(); c.restore();
+}
+const line = (x0, y0, x1, y1, n) => Array.from({length:n}, (_, i) => { const t = (i + .5) / n; return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]; });
+const ring = (cx, cy, r, n) => Array.from({length:n}, (_, i) => { const a = Math.PI * 2 * (i + .5) / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+const quadPts = (x0, y0, cx, cy, x1, y1, n) => Array.from({length:n}, (_, i) => { const t = (i + .5) / n, u = 1 - t; return [u*u*x0 + 2*u*t*cx + t*t*x1, u*u*y0 + 2*u*t*cy + t*t*y1]; });
+function stroke(c, col, w){ c.lineWidth = w; c.strokeStyle = col; c.stroke(); }
+
+/* ---------- Tholpavakoothu style: vermilion leather, black ink, cream dot work ---------- */
+const INK = '#1a0e08', CREAM = '#f5e7c9', VERM = '#cf4a22', VERM_D = '#a9371a', OCHRE = '#d98a2b';
+function leather(c, fill, lw = 2.2){ c.save(); c.globalAlpha = .95; c.fillStyle = fill; c.fill(); c.restore(); c.lineWidth = lw; c.strokeStyle = INK; c.stroke(); }
+function dots(c, pts, r = 1.9, punch = true){
+  c.save(); c.fillStyle = CREAM; c.strokeStyle = INK; c.lineWidth = .7;
+  for (const [x, y] of pts){ c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke(); }
+  c.restore();
+  if (punch) holes(c, pts, r * .6); // a pin-hole in each dot lets lamp light through
+}
+function band(c, draw, w, pts, r){ c.beginPath(); draw(c); c.lineWidth = w + 1.6; c.strokeStyle = INK; c.stroke(); if (pts) dots(c, pts, r || Math.min(2.2, w * .36)); }
+function checker(c, clip, x0, y0, x1, y1, sz){
+  c.save(); c.beginPath(); clip(c); c.clip();
+  c.fillStyle = CREAM; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.fillStyle = INK;
+  for (let y = y0, r = 0; y < y1; y += sz, r++) for (let x = x0 + (r % 2) * sz; x < x1; x += sz * 2) c.fillRect(x, y, sz, sz);
+  c.restore(); c.beginPath(); clip(c); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke();
+}
+function rosette(c, x, y, r){
+  c.save(); c.fillStyle = CREAM; c.strokeStyle = INK; c.lineWidth = .8;
+  for (let i = 0; i < 6; i++){ const a = i * Math.PI / 3; c.beginPath(); c.arc(x + Math.cos(a) * r * .55, y + Math.sin(a) * r * .55, r * .42, 0, Math.PI * 2); c.fill(); c.stroke(); }
+  c.beginPath(); c.arc(x, y, r * .34, 0, Math.PI * 2); c.fillStyle = VERM; c.fill(); c.stroke(); c.restore();
+  holes(c, [[x, y]], r * .16);
+}
+const arcPts = (cx, cy, r, a0, a1, n) => Array.from({length:n}, (_, i) => { const a = a0 + (a1 - a0) * (i + .5) / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+
+/* ---------- human body ---------- */
+function humanBody(c, o){
+  const skin = o.skin, cloth = o.cloth;
+  if (o.female){
+    // feet peeping under the skirt
+    for (const dx of [-14, 10]){
+      c.beginPath(); c.moveTo(dx - 7, 252); c.lineTo(dx - 9, 270); c.quadraticCurveTo(dx + 10, 279, dx + 26, 270); c.lineTo(dx + 8, 252); c.closePath(); leather(c, skin, 1.6);
+      band(c, k => { k.moveTo(dx - 8, 258); k.lineTo(dx + 8, 258); }, 4, line(dx - 7, 258, dx + 7, 258, 4), 1.4);
+    }
+    // wide skirt with scalloped hem and rosettes
+    c.beginPath(); c.moveTo(-30, 88); c.lineTo(30, 88); c.quadraticCurveTo(52, 160, 68, 250);
+    for (let i = 0; i < 9; i++){ const xa = 68 - 15 * i, xb = 68 - 15 * (i + 1); c.quadraticCurveTo((xa + xb) / 2, 262, xb, 250); }
+    c.quadraticCurveTo(-52, 160, -30, 88); c.closePath(); leather(c, cloth);
+    band(c, k => { k.moveTo(-64, 240); k.quadraticCurveTo(0, 246, 64, 240); }, 6, quadPts(-62, 240, 0, 246, 62, 240, 16), 1.7);
+    band(c, k => { k.moveTo(-58, 226); k.quadraticCurveTo(0, 232, 58, 226); }, 2.4);
+    for (const [x, y] of [[-30, 120], [10, 112], [-40, 160], [0, 150], [36, 140], [-22, 196], [20, 186], [-50, 210], [48, 196]]) rosette(c, x, y, 9);
+    // front pleat with checker
+    checker(c, k => { k.moveTo(-6, 92); k.lineTo(6, 92); k.lineTo(14, 222); k.lineTo(-14, 222); k.closePath(); }, -16, 90, 16, 224, 5);
+  } else {
+    for (const dx of [-19, 15]){
+      c.beginPath();
+      c.moveTo(dx - 12, 160); c.lineTo(dx - 10, 214); c.lineTo(dx - 8, 258); c.lineTo(dx - 11, 273);
+      c.quadraticCurveTo(dx + 12, 281, dx + 30, 273); c.lineTo(dx + 9, 258); c.lineTo(dx + 10, 214); c.lineTo(dx + 12, 160);
+      c.closePath(); leather(c, skin, 1.8);
+      band(c, k => { k.moveTo(dx - 10, 252); k.lineTo(dx + 10, 252); }, 6, line(dx - 9, 252, dx + 9, 252, 5), 1.5);
+      dots(c, line(dx, 196, dx, 236, 4), 1.3);
+    }
+    // dhoti: flared, two layers, rosettes, fringe hem
+    c.beginPath(); c.moveTo(-34, 90); c.lineTo(34, 90); c.lineTo(62, 186);
+    for (let i = 0; i < 8; i++){ const xa = 62 - 15.5 * i, xb = 62 - 15.5 * (i + 1); c.quadraticCurveTo((xa + xb) / 2, 198, xb, 186); }
+    c.closePath(); leather(c, cloth);
+    band(c, k => { k.moveTo(-58, 176); k.lineTo(58, 176); }, 6, line(-56, 176, 56, 176, 15), 1.7);
+    for (const [x, y] of [[-30, 118], [28, 118], [-42, 150], [40, 150], [-14, 140], [14, 140]]) rosette(c, x, y, 8.5);
+    checker(c, k => { k.moveTo(-8, 94); k.lineTo(8, 94); k.lineTo(13, 170); k.lineTo(-13, 170); k.closePath(); }, -14, 92, 14, 172, 5);
+    // side sash ends
+    c.beginPath(); c.moveTo(30, 96); c.quadraticCurveTo(52, 130, 46, 168); c.lineTo(38, 166); c.quadraticCurveTo(42, 130, 24, 100); c.closePath(); leather(c, o.sash, 1.6);
+    dots(c, quadPts(32, 102, 46, 132, 42, 164, 6), 1.3);
+  }
+  // neck + torso
+  c.beginPath(); c.rect(-8, -34, 16, 26); leather(c, skin, 1.8);
+  const sw = o.female ? 46 : 52, ww = o.female ? 26 : 32;
+  c.beginPath();
+  c.moveTo(-sw, 2); c.quadraticCurveTo(-30, -16, -12, -15); c.lineTo(12, -15); c.quadraticCurveTo(30, -16, sw, 2);
+  c.quadraticCurveTo(sw - 6, 18, sw - 12, 32); c.quadraticCurveTo(ww, 60, ww, 92); c.lineTo(-ww, 92);
+  c.quadraticCurveTo(-ww, 60, -(sw - 12), 32); c.quadraticCurveTo(-(sw - 6), 18, -sw, 2); c.closePath();
+  leather(c, skin);
+  if (o.female){
+    // blouse with checker panels and a beaded edge
+    checker(c, k => { k.moveTo(-34, 12); k.quadraticCurveTo(-18, 6, -4, 14); k.lineTo(-6, 44); k.quadraticCurveTo(-20, 50, -32, 42); k.closePath(); }, -36, 4, -2, 52, 5);
+    checker(c, k => { k.moveTo(34, 12); k.quadraticCurveTo(18, 6, 4, 14); k.lineTo(6, 44); k.quadraticCurveTo(20, 50, 32, 42); k.closePath(); }, 2, 4, 36, 52, 5);
+    band(c, k => { k.moveTo(-34, 46); k.quadraticCurveTo(0, 58, 34, 46); }, 5, quadPts(-32, 46, 0, 58, 32, 46, 11), 1.5);
+    // layered necklaces, one long string crossing the body like the reference
+    band(c, k => { k.moveTo(-22, -6); k.quadraticCurveTo(0, 14, 22, -6); }, 5, quadPts(-21, -6, 0, 14, 21, -6, 9), 1.6);
+    band(c, k => { k.moveTo(-28, 0); k.quadraticCurveTo(-4, 74, 30, 4); }, 3, quadPts(-26, 4, -4, 70, 28, 8, 12), 1.4);
+  } else {
+    band(c, k => { k.moveTo(-30, 2); k.quadraticCurveTo(0, 40, 30, 2); }, 6, quadPts(-29, 3, 0, 38, 29, 3, 12), 1.8);
+    band(c, k => { k.moveTo(-36, 12); k.quadraticCurveTo(0, 64, 36, 12); }, 5, quadPts(-35, 13, 0, 62, 35, 13, 13), 1.6);
+    if (o.king) checker(c, k => { k.moveTo(-12, 44); k.lineTo(12, 44); k.lineTo(14, 80); k.lineTo(-14, 80); k.closePath(); }, -16, 42, 16, 82, 4.5);
+    else { band(c, k => { k.moveTo(-34, 8); k.lineTo(26, 86); }, 4, line(-32, 11, 24, 83, 12), 1.4); } // sacred thread
+    dots(c, [[-20, 66], [20, 66], [-24, 52], [24, 52]], 1.6);
+  }
+  band(c, k => { k.moveTo(-ww - 2, 90); k.lineTo(ww + 2, 90); }, 9, line(-ww, 90, ww, 90, 11), 1.9);
+  for (const x of [-48, 48]){ c.beginPath(); c.arc(x, 6, 3.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill(); }
+}
+
+/* ---------- head (body coordinates; sprite pivot at the neck, 0,-30) ---------- */
+function humanHead(c, o){
+  const skin = o.skin;
+  if (!o.female){
+    // prabha: the halo disc behind the crown
+    const hy = o.king ? -116 : -108, hr = o.king ? 44 : 38;
+    if (o.king){
+      c.beginPath();
+      for (let i = 0; i < 18; i++){
+        const a0 = Math.PI * 2 * i / 18, a1 = a0 + Math.PI / 18, a2 = a0 + Math.PI / 9;
+        c.moveTo(-3 + Math.cos(a0) * hr, hy + Math.sin(a0) * hr);
+        c.lineTo(-3 + Math.cos(a1) * (hr + 14), hy + Math.sin(a1) * (hr + 14));
+        c.lineTo(-3 + Math.cos(a2) * hr, hy + Math.sin(a2) * hr);
+      }
+      c.closePath(); leather(c, OCHRE, 1.6);
+    }
+    c.beginPath(); c.arc(-3, hy, hr, 0, Math.PI * 2); leather(c, o.halo);
+    c.beginPath(); c.arc(-3, hy, hr - 6, 0, Math.PI * 2); c.lineWidth = 6; c.strokeStyle = INK; c.stroke();
+    dots(c, ring(-3, hy, hr - 6, 30), 1.7);
+    c.beginPath(); c.arc(-3, hy, hr - 18, 0, Math.PI * 2); c.lineWidth = 1.4; c.strokeStyle = INK; c.stroke();
+    dots(c, ring(-3, hy, hr - 23, 18), 1.3);
+  }
+  // hair at the back
+  if (o.female){
+    // braid: starts at the bun at the nape and hangs down the back
+    c.beginPath(); c.moveTo(-32, -46); c.quadraticCurveTo(-38, 0, -34, 40); c.quadraticCurveTo(-32, 60, -33, 76); c.lineTo(-25, 76);
+    c.quadraticCurveTo(-24, 58, -24, 38); c.quadraticCurveTo(-26, 0, -20, -46); c.closePath(); leather(c, INK, 1.2);
+    for (let y = -36; y < 72; y += 8.5){ const x = -29.5 + (y > 30 ? .5 : -.3 * (y < 0 ? 1 : 0)); c.beginPath(); c.moveTo(x, y - 3.6); c.lineTo(x + 3.4, y); c.lineTo(x, y + 3.6); c.lineTo(x - 3.4, y); c.closePath(); c.fillStyle = CREAM; c.fill(); }
+    holes(c, line(-29.5, -32, -29, 68, 12), .8);
+    c.beginPath(); c.moveTo(-34, 76); c.lineTo(-24, 76); c.lineTo(-29, 92); c.closePath(); leather(c, VERM, 1.2);
+    dots(c, [[-29, 80]], 1.3, false);
+    // hair covering the back of the head
+    c.beginPath(); c.moveTo(20, -71); c.quadraticCurveTo(10, -90, -10, -88); c.quadraticCurveTo(-30, -84, -30, -62);
+    c.quadraticCurveTo(-30, -42, -16, -34); c.lineTo(-12, -50); c.lineTo(10, -70); c.closePath(); leather(c, INK, 1.4);
+    c.beginPath(); c.moveTo(14, -76); c.quadraticCurveTo(-2, -86, -20, -76); c.moveTo(8, -72); c.quadraticCurveTo(-8, -80, -24, -66);
+    c.lineWidth = .8; c.strokeStyle = 'rgba(245,231,201,.55)'; c.stroke();
+    // bun at the back, with a flower
+    c.beginPath(); c.arc(-30, -58, 12, 0, Math.PI * 2); leather(c, INK, 1.4);
+    dots(c, ring(-30, -58, 8.5, 10), 1.3);
+    c.beginPath(); c.arc(-30, -58, 4.5, 0, Math.PI * 2); leather(c, VERM, 1);
+  } else {
+    c.beginPath(); c.moveTo(-14, -70); c.quadraticCurveTo(-36, -54, -32, -20); c.quadraticCurveTo(-24, -14, -14, -28); c.closePath(); leather(c, INK, 1.2);
+    dots(c, quadPts(-20, -60, -32, -44, -26, -24, 4), 1.2);
+  }
+  // face in profile: pointed nose, full lips, rounded chin
+  c.beginPath();
+  c.moveTo(-18, -72); c.bezierCurveTo(-24, -48, -16, -32, -2, -29); c.lineTo(12, -29);
+  c.quadraticCurveTo(21, -30, 20, -37); c.lineTo(17, -40); c.quadraticCurveTo(22, -42, 21, -45); c.lineTo(17, -47);
+  c.lineTo(28, -54); c.quadraticCurveTo(26, -59, 21, -60); c.lineTo(19, -72); c.closePath();
+  leather(c, skin);
+  // big almond eye
+  c.beginPath(); c.moveTo(1, -58); c.quadraticCurveTo(9, -64, 17, -58); c.quadraticCurveTo(9, -54, 1, -58); c.closePath(); c.fillStyle = CREAM; c.fill(); c.lineWidth = 1.3; c.strokeStyle = INK; c.stroke();
+  c.beginPath(); c.arc(11, -58, 2.4, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  c.beginPath(); c.moveTo(-1, -64); c.quadraticCurveTo(9, -70, 19, -63); c.lineWidth = o.king ? 2.8 : 1.8; c.strokeStyle = INK; c.stroke();
+  c.beginPath(); c.moveTo(2, -56); c.quadraticCurveTo(-2, -52, -4, -48); c.lineWidth = 1; c.stroke(); // eye line
+  if (o.female){
+    c.beginPath(); c.arc(22, -48.5, 2.3, 0, Math.PI * 2); c.lineWidth = 1.3; c.strokeStyle = CREAM; c.stroke(); // nose ring
+    dots(c, [[16, -68]], 1.4, false); // forehead mark
+  } else if (o.king){
+    // curled mustache, beard, fang
+    c.beginPath(); c.moveTo(-6, -34); c.quadraticCurveTo(2, -10, 22, -18); c.quadraticCurveTo(24, -28, 18, -36); c.lineTo(8, -35); c.closePath(); leather(c, INK, 1.2);
+    dots(c, quadPts(0, -30, 6, -16, 18, -20, 5), 1.2);
+    c.beginPath(); c.moveTo(6, -44); c.quadraticCurveTo(16, -40, 22, -46); c.quadraticCurveTo(30, -50, 27, -58); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+    c.beginPath(); c.moveTo(17, -40); c.lineTo(20, -33); c.lineTo(21, -40); c.closePath(); c.fillStyle = CREAM; c.fill(); c.lineWidth = .8; c.stroke();
+  } else {
+    c.beginPath(); c.moveTo(9, -45); c.quadraticCurveTo(15, -42, 21, -46); c.lineWidth = 2.4; c.strokeStyle = INK; c.stroke();
+  }
+  // large ear ornament
+  c.beginPath(); c.arc(-6, -46, 8, 0, Math.PI * 2); leather(c, o.female ? INK : CREAM, 1.2);
+  dots(c, ring(-6, -46, 5.4, 8), 1.1); holes(c, [[-6, -46]], 1.6);
+  if (o.female){ c.beginPath(); c.moveTo(-11, -38); c.lineTo(-1, -38); c.lineTo(-6, -27); c.closePath(); leather(c, CREAM, 1); }
+
+  if (o.female){
+    // jewelled band along the hairline, and a centre ornament on the parting
+    band(c, k => { k.moveTo(19, -72); k.quadraticCurveTo(2, -94, -26, -70); }, 4.5, quadPts(18, -73, 2, -93, -25, -71, 11), 1.5);
+    c.beginPath(); c.arc(4, -84, 3.6, 0, Math.PI * 2); leather(c, VERM, 1); dots(c, [[4, -84]], 1.2, false);
+    return;
+  }
+  // kireedam: tall layered crown in vermilion, black and cream
+  if (o.king){
+    for (const s of [-1, 1]){
+      c.beginPath(); c.moveTo(s * 18, -80); c.quadraticCurveTo(s * 46, -92, s * 42, -126); c.quadraticCurveTo(s * 32, -102, s * 14, -98); c.closePath();
+      leather(c, OCHRE, 1.4); dots(c, quadPts(s * 18, -84, s * 40, -96, s * 38, -118, 5), 1.3);
+    }
+  }
+  c.beginPath(); c.arc(-21, -78, 11, 0, Math.PI * 2); leather(c, INK, 1.4); dots(c, ring(-21, -78, 7, 9), 1.2);
+  band(c, k => { k.moveTo(-23, -76); k.lineTo(23, -76); }, 11, line(-20, -76, 20, -76, 9), 1.8);
+  const nT = o.crown.length, top = o.king ? -168 : -148;
+  let yb = -82, hb = 22;
+  for (let i = 0; i < nT; i++){
+    const yt = -82 + (top + 82) * (i + 1) / nT, ht = 22 - 17 * (i + 1) / nT;
+    c.beginPath(); c.moveTo(-hb, yb); c.lineTo(hb, yb); c.lineTo(ht, yt); c.lineTo(-ht, yt); c.closePath(); leather(c, o.crown[i]);
+    const ym = (yb + yt) / 2, hm = (hb + ht) / 2 - 4;
+    dots(c, line(-hm, ym, hm, ym, Math.max(2, Math.round(hm / 3.6))), 1.4);
+    yb = yt; hb = ht;
+  }
+  c.beginPath(); c.arc(0, top - 7, 7, 0, Math.PI * 2); leather(c, VERM, 1.6); dots(c, [[0, top - 7]], 2.4);
+  c.beginPath(); c.moveTo(0, top - 14); c.lineTo(0, top - 22); c.lineWidth = 2.5; c.strokeStyle = INK; c.stroke();
+}
+
+function humanLimbs(o){
+  const upper = makeSprite(-17, -17, 86, 17, c => {
+    if (o.female){ // puffed sleeve
+      c.beginPath(); c.moveTo(0, -15); c.quadraticCurveTo(26, -17, 36, -10); c.lineTo(72, -8); c.arc(72, 0, 8, -Math.PI / 2, Math.PI / 2); c.lineTo(36, 10); c.quadraticCurveTo(26, 17, 0, 15); c.arc(0, 0, 15, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.skin);
+      c.beginPath(); c.moveTo(0, -15); c.quadraticCurveTo(26, -17, 36, -10); c.lineTo(36, 10); c.quadraticCurveTo(26, 17, 0, 15); c.arc(0, 0, 15, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.cloth, 1.6);
+      dots(c, [[8, -8], [18, -6], [8, 8], [18, 6], [26, 0], [12, 0]], 1.5);
+      band(c, k => { k.moveTo(36, -10); k.lineTo(36, 10); }, 4, line(36, -8, 36, 8, 4), 1.2);
+    } else {
+      c.beginPath(); c.moveTo(0, -13); c.lineTo(72, -9); c.arc(72, 0, 9, -Math.PI / 2, Math.PI / 2); c.lineTo(0, 13); c.arc(0, 0, 13, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.skin);
+      band(c, k => { k.moveTo(28, -12); k.lineTo(28, 12); }, 7, line(28, -10, 28, 10, 4), 1.4);
+      dots(c, line(44, 0, 64, 0, 3), 1.2);
+    }
+    c.beginPath(); c.arc(0, 0, 3.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  });
+  const lower = makeSprite(-12, -16, 88, 16, c => {
+    c.beginPath(); c.moveTo(0, -9); c.lineTo(60, -6.5); c.lineTo(60, 6.5); c.lineTo(0, 9); c.arc(0, 0, 9, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, o.armDark);
+    for (const x of [46, 54]) band(c, k => { k.moveTo(x, -7); k.lineTo(x, 7); }, 4, line(x, -6, x, 6, 3), 1.1);
+    c.beginPath(); c.ellipse(72, 0, 11, 8.5, 0, 0, Math.PI * 2); leather(c, o.armDark, 1.8);
+    c.beginPath(); c.ellipse(68, -9, 3.6, 6, -0.5, 0, Math.PI * 2); leather(c, o.armDark, 1.2);
+    c.beginPath(); c.moveTo(76, -5); c.lineTo(82, -3); c.moveTo(77, 0); c.lineTo(83.5, 0); c.moveTo(76, 5); c.lineTo(82, 3); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke();
+    dots(c, [[22, 0], [34, 0]], 1.2);
+    c.beginPath(); c.arc(72, 0, 2.6, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+    c.beginPath(); c.arc(0, 0, 3.2, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  });
+  return [upper, lower];
+}
+
+function buildHuman(o){
+  const [upper, lower] = humanLimbs(o);
+  const limb = x => ({ pivot: [x, 6], upper, lower, L1: 72, L2: 72 });
+  return {
+    id: o.id, name: o.name, note: o.note,
+    body: makeSprite(-74, -40, 74, 292, c => humanBody(c, o)),
+    head: makeSprite(-100, -205, 100, 130, c => { c.translate(0, 30); humanHead(c, o); }),
+    headPivot: [0, -30],
+    back: limb(-48), front: limb(48),
+    stickY: 146, top: o.king ? 196 : (o.female ? 110 : 178), bottom: 285, width: 200, fitUnits: 470,
+    idle(f, down, t, swing){
+      return {
+        back: [down + .38 * f + Math.sin(t * .0013) * .1 + swing, -.55 * f + Math.sin(t * .0017 + 1) * .12 + swing * .6],
+        front: [down - .3 * f + Math.sin(t * .0011 + 2) * .12 + swing, -.7 * f + Math.sin(t * .0015) * .14 + swing * .6],
+      };
+    },
+  };
+}
+
+/* ---------- golden deer ---------- */
+function buildDeer(){
+  const gold = '#dc7d2c', gold2 = '#b55e1f';
+  const body = makeSprite(-98, -62, 82, 102, c => {
+    for (const x of [-38, 50]){ c.beginPath(); c.moveTo(x - 5, 10); c.lineTo(x - 3, 88); c.lineTo(x + 5, 92); c.lineTo(x + 4, 10); c.closePath(); leather(c, gold2, 1.4); }
+    c.beginPath(); c.moveTo(-66, -14); c.quadraticCurveTo(-90, -34, -86, -52); c.quadraticCurveTo(-74, -32, -60, -22); c.closePath(); leather(c, gold);
+    dots(c, quadPts(-68, -20, -82, -34, -82, -46, 3), 1.2);
+    c.beginPath(); c.moveTo(-68, -10); c.quadraticCurveTo(-66, -30, -40, -30); c.lineTo(30, -32); c.quadraticCurveTo(58, -34, 62, -6);
+    c.quadraticCurveTo(64, 20, 44, 26); c.lineTo(-44, 28); c.quadraticCurveTo(-70, 26, -68, -10); c.closePath(); leather(c, gold);
+    // saddle cloth with checker and beaded hem
+    checker(c, k => { k.moveTo(-24, -31); k.lineTo(24, -32); k.lineTo(26, 4); k.quadraticCurveTo(0, 12, -26, 4); k.closePath(); }, -28, -34, 28, 14, 5);
+    band(c, k => { k.moveTo(-26, 5); k.quadraticCurveTo(0, 13, 26, 5); }, 5, quadPts(-24, 6, 0, 13, 24, 6, 9), 1.5);
+    for (const [x, y] of [[-48, -8], [42, -10], [-56, 12], [-34, 14], [34, 14], [52, 8]]) rosette(c, x, y, 7);
+    band(c, k => { k.moveTo(-66, -12); k.quadraticCurveTo(-40, -36, 30, -33); }, 3, quadPts(-62, -16, -40, -34, 26, -33, 12), 1.2);
+  });
+  const head = makeSprite(-32, -128, 72, 22, c => {
+    c.beginPath(); c.moveTo(-12, 6); c.quadraticCurveTo(-6, -30, 12, -52); c.lineTo(28, -46); c.quadraticCurveTo(14, -24, 14, 8); c.closePath(); leather(c, gold);
+    band(c, k => { k.moveTo(-6, -8); k.quadraticCurveTo(4, -22, 20, -30); }, 5, quadPts(-4, -9, 4, -22, 18, -30, 6), 1.4);
+    c.beginPath();
+    c.moveTo(14, -62); c.lineTo(6, -88); c.lineTo(-6, -100); c.moveTo(6, -88); c.lineTo(14, -110); c.moveTo(9, -97); c.lineTo(24, -104);
+    c.moveTo(20, -62); c.lineTo(22, -84); c.lineTo(34, -98); c.moveTo(22, -84); c.lineTo(30, -84);
+    c.lineWidth = 5; c.strokeStyle = INK; c.stroke(); c.lineWidth = 2.6; c.strokeStyle = OCHRE; c.stroke();
+    c.beginPath(); c.moveTo(6, -54); c.quadraticCurveTo(10, -70, 26, -66); c.lineTo(52, -52); c.quadraticCurveTo(58, -46, 50, -42); c.lineTo(28, -40); c.quadraticCurveTo(14, -40, 6, -54); c.closePath(); leather(c, gold);
+    c.beginPath(); c.moveTo(8, -62); c.lineTo(-4, -78); c.lineTo(13, -68); c.closePath(); leather(c, gold2, 1.2);
+    c.beginPath(); c.moveTo(16, -57); c.quadraticCurveTo(22, -62, 30, -57); c.quadraticCurveTo(22, -53, 16, -57); c.closePath(); c.fillStyle = CREAM; c.fill(); c.lineWidth = 1; c.strokeStyle = INK; c.stroke();
+    c.beginPath(); c.arc(24, -57, 1.8, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+    c.beginPath(); c.arc(52, -47, 2, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+    dots(c, [[38, -52], [32, -46]], 1.1);
+    c.beginPath(); c.arc(0, 0, 3, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  });
+  const upper = makeSprite(-10, -10, 50, 10, c => {
+    c.beginPath(); c.moveTo(0, -8); c.lineTo(40, -4); c.arc(40, 0, 4, -Math.PI / 2, Math.PI / 2); c.lineTo(0, 8); c.arc(0, 0, 8, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, gold, 1.8);
+    dots(c, line(12, 0, 32, 0, 3), 1.2);
+  });
+  const lower = makeSprite(-6, -9, 56, 9, c => {
+    c.beginPath(); c.moveTo(0, -4); c.lineTo(38, -3); c.lineTo(38, 3); c.lineTo(0, 4); c.arc(0, 0, 4, Math.PI / 2, Math.PI * 1.5); c.closePath(); leather(c, gold, 1.6);
+    c.beginPath(); c.moveTo(36, -5); c.lineTo(48, -1); c.lineTo(48, 5); c.lineTo(36, 5); c.closePath(); c.fillStyle = INK; c.fill();
+    c.beginPath(); c.arc(0, 0, 2.2, 0, Math.PI * 2); c.fillStyle = INK; c.fill();
+  });
+  return {
+    id: 'deer', name: 'Golden deer', note: 'Animal',
+    body, head, headPivot: [48, -18],
+    back: { pivot: [-48, 12], upper, lower, L1: 40, L2: 44 },
+    front: { pivot: [40, 14], upper, lower, L1: 40, L2: 44 },
+    stickY: 26, top: 125, bottom: 100, width: 180, fitUnits: 300,
+    idle(f, down, t, swing){
+      return {
+        back: [down + .1 * f + Math.sin(t * .0016) * .06 + swing * .5, .15 * f + swing * .4],
+        front: [down - .05 * f + Math.sin(t * .0016 + 2) * .06 + swing * .5, -.1 * f + swing * .4],
+      };
+    },
+  };
+}
+
+const CHARACTERS = {
+  rama:  buildHuman({ id: 'rama',  name: 'Rama',  note: 'Hero',  skin: '#d4632d', armDark: '#b14d22', cloth: VERM, sash: INK, halo: VERM_D, crown: [VERM, INK, VERM] }),
+  sita:  buildHuman({ id: 'sita',  name: 'Sita',  note: 'Queen', skin: '#d8642c', armDark: '#8c3a1c', cloth: '#d24a1f', female: true }),
+  ravana:buildHuman({ id: 'ravana',name: 'Ravana',note: 'King',  skin: '#a9361b', armDark: '#7e2914', cloth: '#b83b1c', sash: OCHRE, halo: INK, crown: [INK, VERM, INK, VERM], king: true }),
+  deer:  buildDeer(),
+};
+
+const CHAR_IDS = ['rama', 'sita', 'ravana', 'deer'];
+
+function drawSprite(c, sp, x, y, rot, s, flip = 1){
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(flip * s / R, s / R); c.drawImage(sp.cv, -sp.ox, -sp.oy); c.restore();
+}
+
+/* =========================================================
+   Smoothing (One Euro filter)
+   ========================================================= */
+class OneEuro {
+  constructor(minCutoff = .9, beta = .004, dCutoff = 1){ this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff; this.reset(); }
+  reset(){ this.x = null; this.dx = 0; this.t = null; }
+  static a(dt, cutoff){ const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
+  filter(v, t){
+    if (this.x === null){ this.x = v; this.t = t; return v; }
+    const dt = Math.max(.004, (t - this.t) / 1000); this.t = t;
+    const d = (v - this.x) / dt;
+    this.dx += OneEuro.a(dt, this.dCutoff) * (d - this.dx);
+    this.x += OneEuro.a(dt, this.minCutoff + this.beta * Math.abs(this.dx)) * (v - this.x);
+    return this.x;
+  }
+}
+const lerp = (a, b, k) => a + (b - a) * k;
+function lerpAngle(a, b, k){ let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* =========================================================
+   A puppet slot: slot 0 faces right (left player), slot 1 faces left
+   ========================================================= */
+class Puppet {
+  constructor(slot, charId){
+    this.slot = slot; this.f = slot === 0 ? 1 : -1;
+    this.P = { x: 0, y: 0, rot: 0, s: 1, alpha: 0, head: 0, arms: { '-1': { a1: 0, a2: 0 }, '1': { a1: 0, a2: 0 } } };
+    this.T = { x: 0, y: 0, rot: 0, s: 1, alpha: 0, head: 0, arms: { '-1': { a1: 0, a2: 0 }, '1': { a1: 0, a2: 0 } } };
+    this.filters = new Map(); this.ready = false; this.lastSeen = -1e9;
+    this.grip = null; this.vx = 0; this.lastGrip = null;
+    this.setChar(charId);
+  }
+  setChar(id){ this.ch = CHARACTERS[id] || CHARACTERS.rama; this.ready = false; this.setIdle(0, 0); }
+  pt(key, p, t){
+    let fx = this.filters.get(key + 'x'), fy = this.filters.get(key + 'y');
+    if (!fx){ fx = new OneEuro(); fy = new OneEuro(); this.filters.set(key + 'x', fx); this.filters.set(key + 'y', fy); }
+    return { x: fx.filter(p.x, t), y: fy.filter(p.y, t) };
+  }
+  val(key, v, t){ let fl = this.filters.get(key); if (!fl){ fl = new OneEuro(.7, .3); this.filters.set(key, fl); } return fl.filter(v, t); }
+  resetFilters(){ this.filters.clear(); this.lastGrip = null; this.vx = 0; }
+  // arms are keyed by world side (-1 = screen left). back limb sits on side -f.
+  setIdle(rot, t, swing = 0){
+    const f = this.f, a = this.ch.idle(f, rot + Math.PI / 2, t, swing);
+    const back = this.T.arms[-f], front = this.T.arms[f];
+    back.a1 = a.back[0]; back.a2 = a.back[0] + a.back[1];
+    front.a1 = a.front[0]; front.a2 = a.front[0] + a.front[1];
+  }
+  l2w(lx, ly){ const P = this.P, co = Math.cos(P.rot), si = Math.sin(P.rot); return [P.x + (lx * co - ly * si) * P.s, P.y + (lx * si + ly * co) * P.s]; }
+  step(k){
+    const P = this.P, T = this.T, kk = this.ready ? k : 1;
+    P.x = lerp(P.x, T.x, kk); P.y = lerp(P.y, T.y, kk); P.s = lerp(P.s, T.s, this.ready ? .12 : 1);
+    P.rot = lerpAngle(P.rot, T.rot, kk); P.head = lerp(P.head, T.head, kk);
+    P.alpha = lerp(P.alpha, T.alpha, .1);
+    for (const sd of ['-1', '1']){
+      P.arms[sd].a1 = lerpAngle(P.arms[sd].a1, T.arms[sd].a1, kk);
+      P.arms[sd].a2 = lerpAngle(P.arms[sd].a2, T.arms[sd].a2, kk);
+    }
+    this.ready = true;
+  }
+  limbPts(which){
+    const P = this.P, f = this.f, L = this.ch[which], side = which === 'back' ? -f : f, a = P.arms[side];
+    const [sx, sy] = this.l2w(f * L.pivot[0], L.pivot[1]);
+    const ex = sx + Math.cos(a.a1) * L.L1 * P.s, ey = sy + Math.sin(a.a1) * L.L1 * P.s;
+    return { L, a, sx, sy, ex, ey, hx: ex + Math.cos(a.a2) * L.L2 * P.s, hy: ey + Math.sin(a.a2) * L.L2 * P.s };
+  }
+  draw(c, alpha = this.P.alpha, sticksToBottom = state.mode === 'puppeteer'){
+    const P = this.P; if (alpha < .02) return;
+    const f = this.f, ch = this.ch, back = this.limbPts('back'), front = this.limbPts('front');
+    const downX = -Math.sin(P.rot), downY = Math.cos(P.rot);
+    const sticks = [];
+    const [bx, by] = this.l2w(0, ch.stickY);
+    if (!sticksToBottom && this.grip) sticks.push([bx, by, this.grip.x + downX * 40 * P.s, this.grip.y + downY * 40 * P.s]);
+    else sticks.push([bx, by, bx + downX * H, by + downY * H]);
+    for (const h of [back, front]){
+      if (sticksToBottom) sticks.push([h.hx, h.hy, h.hx, Math.max(h.hy, H + 40)]);
+      else sticks.push([h.hx, h.hy, h.hx + downX * 240 * P.s, h.hy + downY * 240 * P.s]);
+    }
+    c.save(); c.globalAlpha = alpha; c.lineCap = 'round';
+    c.strokeStyle = '#4a2e17'; c.lineWidth = Math.max(2, P.s * 2.6);
+    for (const s of sticks){ c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]); c.stroke(); }
+    const limb = p => { drawSprite(c, p.L.upper, p.sx, p.sy, p.a.a1, P.s); drawSprite(c, p.L.lower, p.ex, p.ey, p.a.a2, P.s); };
+    limb(back);
+    drawSprite(c, ch.body, P.x, P.y, P.rot, P.s, f);
+    const [hx, hy] = this.l2w(f * ch.headPivot[0], ch.headPivot[1]);
+    drawSprite(c, ch.head, hx, hy, P.rot + P.head, P.s, f);
+    limb(front);
+    c.restore();
+  }
+}
+let choice = { p1: 'rama', p2: 'ravana' };
+try { const sv = JSON.parse(localStorage.getItem('pavapetti-ar-chars') || 'null'); if (sv && CHARACTERS[sv.p1] && CHARACTERS[sv.p2]) choice = sv; } catch {}
+if (CHARACTERS[params.get('p1')]) choice.p1 = params.get('p1');
+if (CHARACTERS[params.get('p2')]) choice.p2 = params.get('p2');
+const puppets = [new Puppet(0, choice.p1), new Puppet(1, choice.p2)];
+
+/* =========================================================
+   Tracking → puppet targets
+   ========================================================= */
+let vw = 1280, vh = 720, sizeK = 1;
+function cover(){ const c = Math.max(W / vw, H / vh); const dw = vw * c, dh = vh * c; return { c, ox: (W - dw) / 2, oy: (H - dh) / 2, dw, dh }; }
+function toScreen(l){ const cr = cover(); return { x: cr.ox + (1 - l.x) * cr.dw, y: cr.oy + l.y * cr.dh }; }
+function fitScale(ch){ return Math.min(.72 * H / ch.fitUnits, .42 * W / ch.width); }
+const footY = (ch, s) => H * .85 - ch.bottom * s; // feet stand just above the black cloth
+
+function poseToPuppet(pp, lm, t, count){
+  const ch = pp.ch, T = pp.T, f = pp.f;
+  let A = pp.pt('s11', toScreen(lm[11]), t), B = pp.pt('s12', toScreen(lm[12]), t);
+  let chainA = [11, 13, 15], chainB = [12, 14, 16];
+  if (A.x > B.x){ [A, B] = [B, A]; [chainA, chainB] = [chainB, chainA]; }
+  const s = fitScale(ch) * (count > 1 ? .86 : 1) * sizeK;
+  const shoulderAng = Math.atan2(B.y - A.y, B.x - A.x);
+  T.s = s;
+  T.rot = clamp(shoulderAng * .7, -.45, .45);
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  T.x = clamp(mx, W * .14, W * .86);
+  T.y = footY(ch, s) + clamp(my / H - .55, -.2, .2) * H * .08;
+  const setArm = (side, chain) => {
+    const [, ei, wi] = chain, S = side < 0 ? A : B;
+    if ((lm[ei].visibility ?? 1) > .5){
+      const E = pp.pt('e' + ei, toScreen(lm[ei]), t);
+      T.arms[side].a1 = Math.atan2(E.y - S.y, E.x - S.x);
+      if ((lm[wi].visibility ?? 1) > .45){
+        const Wr = pp.pt('w' + wi, toScreen(lm[wi]), t);
+        T.arms[side].a2 = Math.atan2(Wr.y - E.y, Wr.x - E.x);
+      }
+    }
+  };
+  setArm(-1, chainA); setArm(1, chainB);
+  // head: tilt from the ear line, nod from where the nose sits between the ears
+  const e7 = lm[7], e8 = lm[8], no = lm[0];
+  if ((no.visibility ?? 1) > .5 && (e7.visibility ?? 1) > .3 && (e8.visibility ?? 1) > .3){
+    let L = toScreen(e7), Rr = toScreen(e8); if (L.x > Rr.x) [L, Rr] = [Rr, L];
+    const N = toScreen(no), earD = Math.max(1, Math.hypot(Rr.x - L.x, Rr.y - L.y));
+    const tilt = pp.val('tilt', Math.atan2(Rr.y - L.y, Rr.x - L.x) - shoulderAng, t);
+    const nod = pp.val('nod', ((N.y - (L.y + Rr.y) / 2) / earD), t);
+    pp.nod0 = pp.nod0 === undefined ? nod : lerp(pp.nod0, nod, .002); // slowly learns your neutral pose
+    T.head = clamp(tilt * 1.1 + f * (nod - pp.nod0) * 1.6, -.6, .6);
+  }
+  T.alpha = 1; pp.lastSeen = t;
+}
+
+function handToPuppet(pp, h, t){
+  const ch = pp.ch, T = pp.T;
+  const raw = [0, 5, 9, 13, 17].map(i => toScreen(h[i]));
+  const palm = { x: raw.reduce((a, p) => a + p.x, 0) / 5, y: raw.reduce((a, p) => a + p.y, 0) / 5 };
+  const grip = pp.pt('grip', palm, t);
+  const w = pp.pt('w', raw[0], t), m = pp.pt('m', raw[2], t);
+  const tilt = Math.atan2(m.y - w.y, m.x - w.x) + Math.PI / 2;
+  T.s = fitScale(ch) * .62 * sizeK;
+  T.rot = clamp(lerpAngle(0, tilt, 1) * .5, -.4, .4);
+  const upX = Math.sin(T.rot), upY = -Math.cos(T.rot), s = T.s, off = (ch.bottom - ch.stickY) + 60;
+  const ax = grip.x + upX * off * s, ay = grip.y + upY * off * s;
+  T.x = ax + upX * ch.stickY * s; T.y = ay + upY * ch.stickY * s;
+  if (pp.lastGrip){ const dt = Math.max(.004, (t - pp.lastGrip.t) / 1000); pp.vx = lerp(pp.vx, (grip.x - pp.lastGrip.x) / dt, .25); }
+  pp.lastGrip = { x: grip.x, t };
+  pp.setIdle(T.rot, t, clamp(-pp.vx / 1400, -.7, .7));
+  // head follows the tilt of your hand and nods when you move
+  T.head = clamp((tilt - T.rot) * .35 + Math.sin(t * .002 + pp.slot) * .05 - clamp(pp.vx / 2000, -.3, .3) * pp.f, -.5, .5);
+  pp.grip = { x: grip.x, y: grip.y };
+  T.alpha = 1; pp.lastSeen = t;
+}
+
+/* =========================================================
+   Rendering
+   ========================================================= */
+function drawVideo(c){
+  if (state.demo || !video.videoWidth){
+    const gr = c.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, '#efe3d1'); gr.addColorStop(1, '#d9c3a5'); c.fillStyle = gr; c.fillRect(0, 0, W, H); return;
+  }
+  const cr = cover();
+  c.save(); c.translate(cr.ox + cr.dw, cr.oy); c.scale(-1, 1); c.drawImage(video, 0, 0, cr.dw, cr.dh); c.restore();
+}
+function drawCloth(c, t){
+  const band = H * .12, flick = .92 + .05 * Math.sin(t * .011) + .03 * Math.sin(t * .037 + 1.3);
+  c.fillStyle = '#120a05'; c.fillRect(0, 0, W, H);
+  const gr = c.createRadialGradient(W / 2, H - band, H * .04, W / 2, H * .62, Math.max(W, H) * .78 * flick);
+  gr.addColorStop(0, '#fff4d6'); gr.addColorStop(.3, '#f8dca2'); gr.addColorStop(.68, '#cf9049'); gr.addColorStop(1, '#4e2b12');
+  c.fillStyle = gr; c.fillRect(0, 0, W, H - band);
+  c.globalAlpha = .05; c.fillStyle = '#5a3414'; for (let x = 0; x < W; x += 6) c.fillRect(x, 0, 1, H - band); c.globalAlpha = 1;
+  const n = Math.max(5, Math.round(W / 170));
+  for (let i = 0; i < n; i++){
+    const x = W * (i + .5) / n, f = .85 + .15 * Math.sin(t * .02 + i * 1.7);
+    const lg2 = c.createRadialGradient(x, H - band, 0, x, H - band, 70 * f);
+    lg2.addColorStop(0, 'rgba(255,236,180,.55)'); lg2.addColorStop(1, 'rgba(255,200,120,0)');
+    c.fillStyle = lg2; c.fillRect(x - 80, H - band - 80, 160, 90);
+  }
+  c.fillStyle = '#0c0704'; c.fillRect(0, H - band, W, band);
+  c.fillStyle = '#26130a'; c.fillRect(0, 0, W, 5);
+}
+function compose(t){
+  lg.setTransform(DPR, 0, 0, DPR, 0, 0); lg.clearRect(0, 0, W, H);
+  for (const pp of puppets) pp.draw(lg);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (state.view === 'colour'){
+    drawVideo(g);
+    g.save(); g.shadowColor = 'rgba(30,12,4,.45)'; g.shadowBlur = 18; g.shadowOffsetY = 8; g.drawImage(layer, 0, 0, W, H); g.restore();
+  } else {
+    drawCloth(g, t);
+    sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, sil.width, sil.height);
+    sg.globalCompositeOperation = 'source-over'; sg.drawImage(layer, 0, 0);
+    sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#1a0c04'; sg.fillRect(0, 0, sil.width, sil.height);
+    sg.globalCompositeOperation = 'source-over';
+    const wob = Math.sin(t * .013) * 1.2;
+    g.save();
+    // soft dark edges from the two lamps
+    if (canFilter) g.filter = 'blur(3px)';
+    g.globalAlpha = .22; g.drawImage(sil, -7 + wob, 2, W, H);
+    g.globalAlpha = .22; g.drawImage(sil, 7 - wob, 2, W, H);
+    // the painted leather is translucent, so lamp light shows its colours through the cloth
+    g.globalCompositeOperation = 'multiply';
+    if (canFilter) g.filter = 'blur(1.1px) saturate(1.25)';
+    g.globalAlpha = .96; g.drawImage(layer, 0, 0, W, H);
+    g.globalAlpha = .28; g.drawImage(layer, 0, 0, W, H);
+    g.restore();
+    g.fillStyle = '#0c0704'; g.fillRect(0, H - H * .12, W, H * .12);
+  }
+}
+
+/* =========================================================
+   Demo (no camera)
+   ========================================================= */
+function demoPose(t, cx, ph){
+  const lm = Array.from({length: 33}, () => ({ x: .5, y: .5, z: 0, visibility: 1 }));
+  const set = (i, x, y) => { lm[i] = { x: 1 - x, y, z: 0, visibility: 1 }; };
+  const sway = Math.sin(t * .0007 + ph) * .03, shY = .5;
+  set(11, cx - .06 + sway, shY); set(12, cx + .06 + sway, shY);
+  const a = Math.sin(t * .0021 + ph), b = Math.sin(t * .0016 + 1.4 + ph);
+  const el = [cx - .06 + sway - .05, shY + .02 - a * .1];
+  set(13, el[0], el[1]); set(15, el[0] - .03 + a * .02, el[1] - .1 - a * .06);
+  const er = [cx + .06 + sway + .05, shY + .1 + b * .05];
+  set(14, er[0], er[1]); set(16, er[0] + .04, er[1] + .02 - b * .14);
+  const tilt = Math.sin(t * .0013 + ph) * .25, nod = Math.sin(t * .0019 + ph) * .02;
+  const hx = cx + sway, hy = shY - .17;
+  set(7, hx - .03 * Math.cos(tilt), hy - .03 * Math.sin(tilt) * 1.7); set(8, hx + .03 * Math.cos(tilt), hy + .03 * Math.sin(tilt) * 1.7);
+  set(0, hx, hy + .02 + nod);
+  return lm;
+}
+function demoHand(t, sx, ph){
+  const pts = Array.from({length: 21}, () => ({ x: .5, y: .5 }));
+  const put = (i, x, y) => { pts[i] = { x: 1 - x / vw, y: y / vh }; };
+  const cx = vw * (sx + Math.sin(t * .0009 + ph) * .08), cy = vh * (.88 + Math.sin(t * .0013 + ph) * .04);
+  const ang = -Math.PI / 2 + Math.sin(t * .0011 + ph) * .3, p = 95;
+  const ux = Math.cos(ang), uy = Math.sin(ang), px = -uy, py = ux;
+  put(0, cx, cy); const mx = cx + ux * p, my = cy + uy * p;
+  put(9, mx, my); put(5, mx + px * .28 * p, my + py * .28 * p); put(13, mx - px * .25 * p, my - py * .25 * p);
+  put(17, mx - px * .5 * p, my - py * .5 * p); put(8, mx + ux * .7 * p, my + uy * .7 * p);
+  return pts;
+}
+
+/* =========================================================
+   MediaPipe
+   ========================================================= */
+let vision = null, poseLM = null, handLM = null, loading = null;
+async function loadVision(){
+  if (vision) return vision;
+  const mod = await import(`${MP_URL}/vision_bundle.mjs`);
+  vision = { mod, files: await mod.FilesetResolver.forVisionTasks(`${MP_URL}/wasm`) };
+  return vision;
+}
+async function createTask(Cls, opts){
+  try { return await Cls.createFromOptions(vision.files, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); }
+  catch { return await Cls.createFromOptions(vision.files, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } }); }
+}
+async function ensureTask(mode){
+  await loadVision();
+  if (mode === 'puppeteer' && !poseLM) poseLM = await createTask(vision.mod.PoseLandmarker, { baseOptions: { modelAssetPath: POSE_MODEL }, runningMode: 'VIDEO', numPoses: 2, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 });
+  if (mode === 'hold' && !handLM) handLM = await createTask(vision.mod.HandLandmarker, { baseOptions: { modelAssetPath: HAND_MODEL }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+}
+
+function applyPoses(list, t){
+  const people = list.filter(lm => (lm[11].visibility ?? 1) > .5 && (lm[12].visibility ?? 1) > .5)
+    .map(lm => ({ lm, x: (toScreen(lm[11]).x + toScreen(lm[12]).x) / 2 })).sort((a, b) => a.x - b.x).slice(0, 2);
+  people.forEach((p, i) => poseToPuppet(puppets[i], p.lm, t, people.length));
+  return people.length;
+}
+function applyHands(list, t){
+  const hands = list.map(h => ({ h, x: toScreen(h[9]).x })).sort((a, b) => a.x - b.x).slice(0, 2);
+  hands.forEach((p, i) => handToPuppet(puppets[i], p.h, t));
+  return hands.length;
+}
+
+/* =========================================================
+   Main loop
+   ========================================================= */
+let lastVideoTime = -1, lastTs = 0, anySeen = 0;
+function detect(t){
+  if (state.demo){
+    vw = 1280; vh = 720;
+    if (state.mode === 'puppeteer') applyPoses([demoPose(t, .34, 0), demoPose(t, .66, 2.1)], t);
+    else applyHands([demoHand(t, .3, 0), demoHand(t, .7, 1.7)], t);
+    anySeen = t; return;
+  }
+  if (!video.videoWidth || video.readyState < 2) return;
+  vw = video.videoWidth; vh = video.videoHeight;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
+  try {
+    let n = 0;
+    if (state.mode === 'puppeteer' && poseLM) n = applyPoses(poseLM.detectForVideo(video, ts).landmarks || [], t);
+    else if (state.mode === 'hold' && handLM) n = applyHands(handLM.detectForVideo(video, ts).landmarks || [], t);
+    if (n) anySeen = t;
+  } catch (e) { console.warn(e); }
+}
+function updateLost(t){
+  puppets.forEach((pp, i) => {
+    if (t - pp.lastSeen > 700){
+      pp.T.alpha = (state.mode === 'puppeteer' && i === 0) ? .3 : 0;
+      if (state.mode === 'puppeteer' && i === 0 && !pp.ready){ pp.T.s = fitScale(pp.ch); pp.T.x = W / 2; pp.T.y = footY(pp.ch, pp.T.s); pp.T.rot = 0; }
+      pp.setIdle(pp.T.rot, t); pp.T.head = Math.sin(t * .0012) * .06;
+      if (t - pp.lastSeen > 1500){ pp.resetFilters(); pp.nod0 = undefined; }
+    }
+  });
+}
+const HINTS = {
+  puppeteer: 'Step back so your head, shoulders and arms are in view. Move your arms, tilt or nod your head. A friend can stand beside you for the second puppet.',
+  hold: 'Raise your hand as if holding the puppet\'s stick. Raise a second hand, yours or a friend\'s, for the second puppet.',
+};
+const LOST = { puppeteer: 'Can\'t see your shoulders. Step back from the laptop a little.', hold: 'Can\'t see a hand. Hold one up in front of the camera.' };
+let hintText = '', trackStart = 0;
+function setHint(txt, lost){ if (txt !== hintText){ hintText = txt; $('#hint').textContent = txt; } $('#hint').classList.toggle('lost', !!lost); }
+function loop(t){
+  requestAnimationFrame(loop);
+  if (!state.running) return;
+  detect(t); updateLost(t);
+  for (const pp of puppets) pp.step(state.mode === 'hold' ? .45 : .4);
+  compose(t);
+  const tracking = t - anySeen < 700;
+  if (tracking && !trackStart) trackStart = t;
+  if (!tracking) trackStart = 0;
+  if (loading) setHint('Loading the tracking model…'); else setHint(tracking ? HINTS[state.mode] : LOST[state.mode], !tracking);
+  $('#hint').style.opacity = (!loading && tracking && t - trackStart > 6000) ? 0 : 1;
+}
+requestAnimationFrame(loop);
+
+/* =========================================================
+   Character picker
+   ========================================================= */
+function thumb(id, f){
+  const ch = CHARACTERS[id], cv = document.createElement('canvas'), w = 120, h = 150;
+  cv.width = w * 2; cv.height = h * 2;
+  const c = cv.getContext('2d'); c.scale(2, 2);
+  const pp = new Puppet(f > 0 ? 0 : 1, id);
+  const s = Math.min((h - 14) / (ch.top + ch.bottom), (w - 10) / ch.width);
+  pp.T.s = s; pp.T.x = w / 2; pp.T.y = 8 + ch.top * s; pp.T.alpha = 1; pp.T.rot = 0; pp.T.head = 0;
+  pp.setIdle(0, 0); pp.step(1); pp.P.alpha = 1;
+  const keepH = H; H = h; pp.draw(c, 1, false); H = keepH;
+  return cv;
+}
+function buildPicker(){
+  for (const [slot, key, f] of [[0, 'p1', 1], [1, 'p2', -1]]){
+    const row = $(`#pick-${key}`); row.innerHTML = '';
+    for (const id of CHAR_IDS){
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pick' + (choice[key] === id ? ' on' : '');
+      b.setAttribute('aria-pressed', choice[key] === id);
+      b.append(thumb(id, f));
+      const lab = document.createElement('span'); lab.innerHTML = `<b>${CHARACTERS[id].name}</b> ${CHARACTERS[id].note}`; b.append(lab);
+      b.addEventListener('click', () => {
+        choice[key] = id; puppets[slot].setChar(id);
+        try { localStorage.setItem('pavapetti-ar-chars', JSON.stringify(choice)); } catch {}
+        buildPicker();
+      });
+      row.append(b);
+    }
+  }
+}
+function openPicker(){ buildPicker(); $('#picker').classList.remove('hidden'); }
+function closePicker(){ $('#picker').classList.add('hidden'); }
+$('#charBtn').addEventListener('click', openPicker);
+$('#pickDone').addEventListener('click', closePicker);
+$('#startChars').addEventListener('click', openPicker);
+$('#picker').addEventListener('click', e => { if (e.target.id === 'picker') closePicker(); });
+
+/* =========================================================
+   UI
+   ========================================================= */
+function syncUI(){
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
+  const showPrev = state.running && !state.demo && state.view === 'shadow';
+  video.classList.toggle('preview', showPrev);
+  $('#previewLabel').style.display = showPrev ? 'block' : 'none';
+}
+async function setMode(m){
+  state.mode = m; trackStart = 0;
+  for (const pp of puppets){ pp.ready = false; pp.P.alpha = 0; pp.T.alpha = 0; pp.lastSeen = -1e9; pp.resetFilters(); pp.grip = null; pp.nod0 = undefined; }
+  syncUI();
+  if (state.running && !state.demo){
+    loading = ensureTask(m).catch(e => { console.error(e); toast('Couldn\'t load the tracking model. Check the internet connection.'); });
+    await loading; loading = null;
+  }
+}
+function setView(v){ state.view = v; syncUI(); }
+document.querySelectorAll('#startModes [data-mode], #modeSeg [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+
+let stream = null;
+async function startCamera(){
+  $('#startBtn').disabled = true; $('#startBtn').textContent = 'Starting…';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    state.demo = false; state.running = true;
+    $('#startOverlay').classList.add('hidden'); $('#errorOverlay').classList.add('hidden');
+    syncUI();
+    loading = ensureTask(state.mode).catch(e => { console.error(e); toast('Couldn\'t load the tracking model. Check the internet connection.'); });
+    await loading; loading = null;
+  } catch (e) {
+    console.error(e);
+    const inFrame = window.self !== window.top, insecure = !window.isSecureContext || !navigator.mediaDevices;
+    $('#errorText').textContent = insecure
+      ? 'The camera only works when this page is opened over https (for example on your Vercel link), not as a file on your computer.'
+      : inFrame && e && e.name === 'NotAllowedError'
+      ? 'The camera is blocked. Allow camera access for this site in the browser\'s address bar, or open the puppetry in its own tab.'
+      : e && e.name === 'NotAllowedError'
+      ? 'Camera permission was blocked. Click the icon at the left of the address bar, set Camera to Allow, then try again.'
+      : 'No camera was found, or another app is using it. Close other apps that use the camera and try again.';
+    $('#newTabBtn').classList.toggle('hidden', !inFrame);
+    $('#startOverlay').classList.add('hidden'); $('#errorOverlay').classList.remove('hidden');
+  } finally { $('#startBtn').disabled = false; $('#startBtn').textContent = 'Turn on camera'; }
+}
+function startDemo(){
+  state.demo = true; state.running = true; vw = 1280; vh = 720;
+  $('#startOverlay').classList.add('hidden'); $('#errorOverlay').classList.add('hidden');
+  syncUI();
+}
+$('#startBtn').addEventListener('click', startCamera);
+$('#retryBtn').addEventListener('click', () => { $('#errorOverlay').classList.add('hidden'); startCamera(); });
+$('#demoBtn').addEventListener('click', startDemo);
+$('#demoBtn2').addEventListener('click', startDemo);
+$('#newTabBtn').addEventListener('click', () => { window.open(location.href.replace(/embed=1&?/, ''), '_blank'); });
+
+function stopCamera(){ const s = video.srcObject; if (s) s.getTracks().forEach(tr => tr.stop()); video.srcObject = null; }
+$('#closeBtn').addEventListener('click', () => {
+  stopCamera();
+  if (window.parent !== window) window.parent.postMessage({ type: 'pavapetti-ar-close' }, '*');
+  else if (history.length > 1) history.back();
+  else location.href = '/';
+});
+addEventListener('message', e => { if (e.data && e.data.type === 'pavapetti-ar-stop') stopCamera(); });
+if (window.parent !== window) $('#closeBtn').textContent = '← Back to the stage';
+
+function toast(msg){ const el = $('#toast'); el.textContent = msg; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2600); }
+$('#shootBtn').addEventListener('click', () => {
+  if (!state.running) return;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.font = '600 18px Georgia, serif'; g.fillStyle = 'rgba(255,255,255,.9)'; g.textAlign = 'right';
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6;
+  g.fillText('Pavapetti · Tholpavakoothu', W - 20, H - 20); g.shadowBlur = 0; g.textAlign = 'left';
+  stage.toBlob(b => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `pavapetti-ar-${Date.now()}.png`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  });
+  const f = $('#flash'); f.style.opacity = .8; setTimeout(() => f.style.opacity = 0, 90);
+  toast('Photo saved to your downloads');
+});
+addEventListener('keydown', e => {
+  if (e.key === 's' || e.key === 'S') setView(state.view === 'shadow' ? 'colour' : 'shadow');
+  if (e.key === 'm' || e.key === 'M') setMode(state.mode === 'hold' ? 'puppeteer' : 'hold');
+  if (e.key === 'c' || e.key === 'C') ($('#picker').classList.contains('hidden') ? openPicker : closePicker)();
+  if (e.key === 'Escape') closePicker();
+  if (e.key === '+' || e.key === '=') sizeK = Math.min(1.6, sizeK + .1);
+  if (e.key === '-') sizeK = Math.max(.6, sizeK - .1);
+});
+syncUI();
+if (params.has('demo')) startDemo();
+if (params.has('pick')) openPicker();
+</script>
+</body>
+</html>
